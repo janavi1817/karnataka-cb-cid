@@ -37,16 +37,20 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background via-background to-background p-4">
+    <div className="min-h-screen flex items-center justify-center bg-background p-4 relative overflow-hidden">
+      {/* Cyberpunk background effects */}
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-primary/10 via-transparent to-transparent" />
+      <div className="absolute inset-0 dark:bg-[radial-gradient(circle_at_30%_50%,rgba(0,255,255,0.05),transparent_50%),radial-gradient(circle_at_70%_50%,rgba(255,0,255,0.03),transparent_50%)]" />
+      {/* Grid pattern */}
+      <div className="absolute inset-0 dark:opacity-10 opacity-0" style={{ backgroundImage: 'linear-gradient(rgba(0,255,255,0.1) 1px, transparent 1px), linear-gradient(90deg, rgba(0,255,255,0.1) 1px, transparent 1px)', backgroundSize: '40px 40px' }} />
 
-      <Card className="relative w-full max-w-md border-border/50 bg-card/80 backdrop-blur-xl shadow-2xl">
+      <Card className="relative w-full max-w-md border-border/50 bg-card/80 backdrop-blur-xl shadow-2xl dark:border-cyan-500/20 dark:shadow-cyan-500/5">
         <CardHeader className="text-center space-y-4 pb-2">
           <div className="mx-auto w-20 h-20 mb-2">
             <img src="/rakshak-logo.svg" alt="RAKSHAK" className="w-full h-full" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold font-mono uppercase tracking-wider text-primary">RAKSHAK</h1>
+            <h1 className="text-2xl font-bold font-mono uppercase tracking-wider text-primary neon-text">RAKSHAK</h1>
             <p className="text-sm text-muted-foreground mt-1">CB/CID Intelligence Platform</p>
             <p className="text-xs text-muted-foreground/60 mt-0.5">Karnataka State Police — Restricted Access</p>
           </div>
@@ -107,7 +111,7 @@ export default function LoginPage() {
           </CardContent>
 
           <CardFooter className="flex-col gap-4 pt-2">
-            <Button type="submit" className="w-full font-mono uppercase tracking-wider" size="lg">
+            <Button type="submit" className="w-full font-mono uppercase tracking-wider dark:animate-border-pulse dark:border-cyan-500/30" size="lg">
               <Lock className="mr-2 h-4 w-4" /> Login Securely
             </Button>
             <p className="text-[10px] text-muted-foreground/50 text-center">
