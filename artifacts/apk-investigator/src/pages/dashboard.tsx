@@ -3,7 +3,7 @@ import { Link } from "wouter";
 import { useGetDashboardStats, getGetDashboardStatsQueryKey, useGetRiskDistribution, getGetRiskDistributionQueryKey, useGetRecentInvestigations, getGetRecentInvestigationsQueryKey, useGetTopIocs, getGetTopIocsQueryKey, useGetTopBehaviors, getGetTopBehaviorsQueryKey } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend, BarChart, Bar, XAxis, YAxis, CartesianGrid, AreaChart, Area, RadarChart, PolarGrid, PolarAngleAxis, Radar } from "recharts";
+import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend, BarChart, Bar, XAxis, YAxis, CartesianGrid, AreaChart, Area } from "recharts";
 import { Activity, AlertTriangle, ShieldAlert, Target, Network, BugPlay, Upload, MapPin, TrendingUp, Zap } from "lucide-react";
 import { RiskBadge } from "@/components/ui/risk-badge";
 import { Button } from "@/components/ui/button";
@@ -166,6 +166,46 @@ function KarnatakaMap({ districts }: { districts: typeof DISTRICT_DATA }) {
   );
 }
 
+function MLMetrics() {
+  const [metrics, setMetrics] = React.useState<any>(null);
+  React.useEffect(() => {
+    fetch("/api/ml/metrics").then(r => r.ok ? r.json() : null).then(setMetrics).catch(() => null);
+  }, []);
+  if (!metrics) return (
+    <div className="grid grid-cols-2 gap-3">
+      {[...Array(4)].map((_, i) => <Skeleton key={i} className="h-16" />)}
+    </div>
+  );
+  const items = [
+    { label: "Accuracy", value: `${(metrics.accuracy * 100).toFixed(1)}%`, color: "#22c55e" },
+    { label: "Precision", value: `${(metrics.precision * 100).toFixed(1)}%`, color: "#3b82f6" },
+    { label: "Recall", value: `${(metrics.recall * 100).toFixed(1)}%`, color: "#f97316" },
+    { label: "F1 Score", value: metrics.f1_score?.toFixed(3), color: "#a855f7" },
+    { label: "CV F1", value: `${metrics.cv_f1_mean?.toFixed(3)} ± ${metrics.cv_f1_std?.toFixed(3)}`, color: "#eab308" },
+    { label: "Clusters", value: metrics.fraud_clusters, color: "#ef4444" },
+  ];
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-3 gap-2">
+        {items.map((m) => (
+          <div key={m.label} className="p-2 rounded-lg bg-muted/20 border border-border/50 text-center">
+            <div className="text-lg font-bold font-mono" style={{ color: m.color }}>{m.value}</div>
+            <div className="text-[9px] text-muted-foreground uppercase">{m.label}</div>
+          </div>
+        ))}
+      </div>
+      {metrics.confusion_matrix && (
+        <div className="text-[10px] font-mono text-muted-foreground">
+          Confusion: TP={metrics.confusion_matrix[1]?.[1]} FP={metrics.confusion_matrix[0]?.[1]} FN={metrics.confusion_matrix[1]?.[0]} TN={metrics.confusion_matrix[0]?.[0]}
+        </div>
+      )}
+      <div className="text-[9px] text-muted-foreground">
+        Model: RandomForest(200) + GradientBoosting(150) ensemble • {metrics.total_samples} samples • {metrics.fraud_count} fraud ({(metrics.fraud_rate * 100).toFixed(1)}%)
+      </div>
+    </div>
+  );
+}
+
 function StatCard({ icon: Icon, label, value, color, delay }: { icon: any; label: string; value: number; color: string; delay: number }) {
   const animated = useAnimatedCount(value);
   return (
@@ -297,19 +337,26 @@ export default function Dashboard() {
         </Card>
       </div>
 
-      {/* Threat Radar + Alerts */}
+      {/* Threat Funnel + Alerts */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Threat Radar */}
+        {/* Threat Funnel (replaces radar) */}
         <Card className="cyber-card animate-slide-up">
-          <CardHeader><CardTitle className="text-sm font-mono uppercase flex items-center gap-2"><ShieldAlert className="h-4 w-4 text-primary" /> Threat Radar</CardTitle></CardHeader>
-          <CardContent className="h-[280px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <RadarChart data={THREAT_RADAR} cx="50%" cy="50%" outerRadius="70%">
-                <PolarGrid stroke="hsl(220 20% 16%)" />
-                <PolarAngleAxis dataKey="type" tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }} />
-                <Radar name="Threat Level" dataKey="score" stroke="#0095ff" fill="#0095ff" fillOpacity={0.2} animationDuration={2000} />
-              </RadarChart>
-            </ResponsiveContainer>
+          <CardHeader><CardTitle className="text-sm font-mono uppercase flex items-center gap-2"><ShieldAlert className="h-4 w-4 text-primary" /> Threat Funnel</CardTitle></CardHeader>
+          <CardContent>
+            <div className="space-y-2">
+              {THREAT_RADAR.sort((a, b) => b.score - a.score).map((t, i) => {
+                const width = Math.max((t.score / 100) * 100, 20);
+                const colors = ["#ef4444", "#f97316", "#eab308", "#22c55e", "#3b82f6", "#8b5cf6"];
+                return (
+                  <div key={t.type} className="flex items-center gap-3 animate-slide-up" style={{ animationDelay: `${i * 0.08}s` }}>
+                    <div className="relative h-8 rounded-md flex items-center px-3 transition-all duration-700" style={{ width: `${width}%`, backgroundColor: colors[i] + "20", borderLeft: `3px solid ${colors[i]}` }}>
+                      <span className="text-[10px] font-mono font-bold truncate" style={{ color: colors[i] }}>{t.type}</span>
+                    </div>
+                    <span className="text-xs font-mono font-bold shrink-0 w-8 text-right">{t.score}</span>
+                  </div>
+                );
+              })}
+            </div>
           </CardContent>
         </Card>
 
@@ -420,6 +467,68 @@ export default function Dashboard() {
           </CardContent>
         </Card>
       </div>
+
+      {/* ML Model Accuracy + Top Offenders */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* ML Model Metrics */}
+        <Card className="cyber-card animate-slide-up">
+          <CardHeader><CardTitle className="text-sm font-mono uppercase flex items-center gap-2"><Zap className="h-4 w-4 text-primary" /> ML Model Accuracy</CardTitle></CardHeader>
+          <CardContent>
+            <MLMetrics />
+          </CardContent>
+        </Card>
+
+        {/* Top Offenders */}
+        <Card className="cyber-card animate-slide-up">
+          <CardHeader><CardTitle className="text-sm font-mono uppercase flex items-center gap-2"><AlertTriangle className="h-4 w-4 text-destructive" /> Top Offenders</CardTitle></CardHeader>
+          <CardContent>
+            {!recent ? <Skeleton className="h-40" /> : (
+              <div className="space-y-2">
+                {recent.filter((r: any) => r.verdict === "MALICIOUS").slice(0, 5).map((inv: any, i: number) => (
+                  <Link key={inv.id} href={`/investigations/${inv.id}`} className="block">
+                    <div className="flex items-center gap-3 p-2 rounded-md border border-border/50 hover:border-primary/30 transition-all">
+                      <span className="text-[10px] font-mono text-muted-foreground w-4">{i + 1}</span>
+                      <RiskBadge level={inv.riskLevel} />
+                      <div className="flex-1 min-w-0">
+                        <div className="font-mono text-xs font-bold truncate">{inv.sampleName}</div>
+                        <div className="text-[10px] text-muted-foreground">{inv.primaryThreatType}</div>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-sm font-bold font-mono" style={{ color: RISK_COLORS[inv.riskLevel as keyof typeof RISK_COLORS] }}>{inv.riskScore}</div>
+                      </div>
+                    </div>
+                  </Link>
+                ))}
+                {recent.filter((r: any) => r.verdict === "MALICIOUS").length === 0 && (
+                  <div className="text-center py-6 text-muted-foreground text-sm">No malicious samples detected</div>
+                )}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Karnataka Police Footer */}
+      <footer className="mt-8 pt-6 border-t border-border/50">
+        <div className="flex flex-col md:flex-row items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <img src="/rakshak-logo.svg" alt="RAKSHAK" className="w-8 h-8" />
+            <div>
+              <div className="font-mono text-xs font-bold text-primary neon-text">RAKSHAK</div>
+              <div className="text-[9px] text-muted-foreground">Karnataka CB/CID Intelligence Platform</div>
+            </div>
+          </div>
+          <div className="text-center">
+            <p className="text-[10px] text-muted-foreground">© 2026 Karnataka Police. All rights reserved.</p>
+            <p className="text-[9px] text-muted-foreground/60">RAKSHAK: Reliable, Automated, Knowledge-based Security for Karnataka</p>
+          </div>
+          <div className="flex gap-3 text-[10px] font-mono text-muted-foreground">
+            <span>Contact: Link.Info</span>
+            <span>•</span>
+            <span>Comtace Karnataka</span>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }
