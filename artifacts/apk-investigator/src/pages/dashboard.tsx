@@ -69,10 +69,10 @@ function KarnatakaMap({ districts }: { districts: typeof DISTRICT_DATA }) {
   const selectedD = districts.find(x => x.name === selected);
 
   const hotspots: { name: string; top: number; left: number }[] = [
-    { name: "Belagavi", top: 15, left: 22 },
-    { name: "Hubli-Dharwad", top: 22, left: 32 },
-    { name: "Kalaburagi", top: 12, left: 62 },
-    { name: "Raichur", top: 22, left: 58 },
+    { name: "Belagavi", top: 14, left: 18 },
+    { name: "Hubli-Dharwad", top: 20, left: 28 },
+    { name: "Kalaburagi", top: 12, left: 60 },
+    { name: "Raichur", top: 20, left: 55 },
     { name: "Ballari", top: 28, left: 52 },
     { name: "Davangere", top: 33, left: 42 },
     { name: "Shivamogga", top: 36, left: 28 },
@@ -88,9 +88,9 @@ function KarnatakaMap({ districts }: { districts: typeof DISTRICT_DATA }) {
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
-      <div className="lg:col-span-3 relative rounded-xl overflow-hidden" style={{ minHeight: 420, background: "#0b1929" }}>
-        {/* Dark cybersecurity map background */}
-        <img src="/karnataka-map.svg" alt="Karnataka" className="absolute inset-0 w-full h-full object-contain pointer-events-none" />
+      <div className="lg:col-span-3 relative rounded-xl overflow-hidden border border-border/50" style={{ minHeight: 420 }}>
+        {/* Colored district polygons map */}
+        <img src="/karnataka-districts.svg" alt="Karnataka Districts" className="absolute inset-0 w-full h-full object-contain pointer-events-none" style={{ opacity: 0.7 }} />
         {/* Hotspots */}
         <div className="relative w-full" style={{ minHeight: 420 }}>
           {hotspots.map((hs) => {
