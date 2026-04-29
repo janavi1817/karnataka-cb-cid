@@ -5,180 +5,175 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Network, FileCode2, Users, ExternalLink, Eye, ChevronDown, ChevronRight, ShieldAlert, AlertTriangle, Search } from "lucide-react";
+import { Network, FileCode2, Users, ExternalLink, Eye, ShieldAlert } from "lucide-react";
 
 const RISK_COLOR: Record<string, string> = { Critical: "#ef4444", High: "#f97316", Medium: "#eab308", Low: "#22c55e" };
-const RISK_BG: Record<string, string> = {
-  Critical: "bg-red-500/15 border-red-500/40 text-red-400",
-  High: "bg-orange-500/15 border-orange-500/40 text-orange-400",
-  Medium: "bg-yellow-500/15 border-yellow-500/40 text-yellow-400",
-  Low: "bg-green-500/15 border-green-500/40 text-green-400",
-};
-
-interface CampaignGroup {
-  id: string; topRisk: string; threats: string[];
-  members: { id: number; name: string; risk: string; score: number; verdict: string; threat: string; sha: string }[];
-}
 
 export default function NetworkGraph() {
   const { data: investigations, isLoading } = useListInvestigations({}, { query: { queryKey: getListInvestigationsQueryKey({}) } });
-  const [expandedCamps, setExpandedCamps] = useState<Set<string>>(new Set());
-  const [selectedApk, setSelectedApk] = useState<any>(null);
-  const [search, setSearch] = useState("");
+  const [selectedNode, setSelectedNode] = useState<any>(null);
 
-  const { campaigns, unlinked, stats } = useMemo(() => {
+  const { campaigns, stats } = useMemo(() => {
     const inv = Array.isArray(investigations) ? investigations : [];
-    const campMap = new Map<string, CampaignGroup>();
+    const campMap = new Map<string, { id: string; risk: string; threats: string[]; members: any[] }>();
     for (const i of inv) {
-      if (i.clusterId) {
-        let c = campMap.get(i.clusterId);
-        if (!c) { c = { id: i.clusterId, topRisk: "Low", threats: [], members: [] }; campMap.set(i.clusterId, c); }
-        c.members.push({ id: i.id, name: i.sampleName, risk: i.riskLevel, score: i.riskScore, verdict: i.verdict, threat: i.primaryThreatType, sha: i.sha256?.slice(0, 12) + "..." });
-        if (!c.threats.includes(i.primaryThreatType)) c.threats.push(i.primaryThreatType);
-        const rank: Record<string, number> = { Critical: 4, High: 3, Medium: 2, Low: 1 };
-        if ((rank[i.riskLevel] || 0) > (rank[c.topRisk] || 0)) c.topRisk = i.riskLevel;
-      }
+      if (!i.clusterId) continue;
+      let c = campMap.get(i.clusterId);
+      if (!c) { c = { id: i.clusterId, risk: "Low", threats: [], members: [] }; campMap.set(i.clusterId, c); }
+      c.members.push({ id: i.id, name: i.sampleName, risk: i.riskLevel, score: i.riskScore, verdict: i.verdict, threat: i.primaryThreatType, sha: i.sha256?.slice(0, 12) + "..." });
+      if (!c.threats.includes(i.primaryThreatType)) c.threats.push(i.primaryThreatType);
+      const rank: Record<string, number> = { Critical: 4, High: 3, Medium: 2, Low: 1 };
+      if ((rank[i.riskLevel] || 0) > (rank[c.risk] || 0)) c.risk = i.riskLevel;
     }
-    const unlinkedList = inv.filter(i => !i.clusterId).slice(0, 30).map(i => ({ id: i.id, name: i.sampleName, risk: i.riskLevel, score: i.riskScore, verdict: i.verdict, threat: i.primaryThreatType, sha: i.sha256?.slice(0, 12) + "..." }));
-    return { campaigns: [...campMap.values()].sort((a, b) => b.members.length - a.members.length), unlinked: unlinkedList,
-      stats: { total: inv.length, malicious: inv.filter(i => i.verdict === "MALICIOUS").length, campaigns: campMap.size, linked: inv.filter(i => i.clusterId).length } };
+    return {
+      campaigns: [...campMap.values()].sort((a, b) => b.members.length - a.members.length).slice(0, 6),
+      stats: { total: inv.length, malicious: inv.filter(i => i.verdict === "MALICIOUS").length, campaigns: campMap.size },
+    };
   }, [investigations]);
 
-  const toggleCamp = (id: string) => setExpandedCamps(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
-  const expandAll = () => setExpandedCamps(new Set(campaigns.map(c => c.id)));
-  const collapseAll = () => setExpandedCamps(new Set());
-  const filtered = search ? campaigns.filter(c => c.id.toLowerCase().includes(search.toLowerCase()) || c.members.some(m => m.name.toLowerCase().includes(search.toLowerCase()))) : campaigns;
+  if (isLoading) return <div className="p-8 space-y-4"><Skeleton className="h-10 w-64" /><Skeleton className="h-[600px]" /></div>;
 
-  if (isLoading) return <div className="p-8 space-y-4"><Skeleton className="h-10 w-64" /><Skeleton className="h-[500px]" /></div>;
+  // Layout calculations for the decision tree
+  const rootX = 500;
+  const rootY = 40;
+  const campSpacing = 160;
+  const campStartX = rootX - ((campaigns.length - 1) * campSpacing) / 2;
+  const campY = 140;
 
   return (
     <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-6">
       <div>
         <h1 className="text-2xl font-bold font-mono uppercase tracking-tight flex items-center gap-2">
-          <Network className="h-6 w-6 text-primary" /> Fraud Network Hierarchy
+          <Network className="h-6 w-6 text-primary" /> Fraud Decision Tree
         </h1>
-        <p className="text-muted-foreground text-sm mt-1">Hierarchical tree of fraud campaign clusters and connected APK samples.</p>
+        <p className="text-muted-foreground text-sm mt-1">ML-driven decision tree showing fraud campaign clusters and their APK samples.</p>
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        {[{ l: "Total Samples", v: stats.total, c: "text-blue-400" }, { l: "Malicious", v: stats.malicious, c: "text-red-400" }, { l: "Campaigns", v: stats.campaigns, c: "text-yellow-400" }, { l: "Linked", v: stats.linked, c: "text-green-400" }].map(s => (
-          <Card key={s.l} className="cyber-card"><CardContent className="p-3 text-center"><div className={`text-2xl font-bold font-mono ${s.c}`}>{s.v}</div><div className="text-[10px] uppercase tracking-wider text-muted-foreground">{s.l}</div></CardContent></Card>
-        ))}
+      <div className="flex gap-4 text-sm font-mono">
+        <span>Total: <strong className="text-blue-400">{stats.total}</strong></span>
+        <span>Malicious: <strong className="text-red-400">{stats.malicious}</strong></span>
+        <span>Campaigns: <strong className="text-yellow-400">{stats.campaigns}</strong></span>
       </div>
 
-      {/* Controls */}
-      <div className="flex items-center gap-3">
-        <div className="relative flex-1 max-w-xs"><Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" /><Input placeholder="Search..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9 bg-muted/30" /></div>
-        <Button variant="outline" size="sm" onClick={expandAll} className="text-xs">Expand All</Button>
-        <Button variant="outline" size="sm" onClick={collapseAll} className="text-xs">Collapse All</Button>
-      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
+        {/* Decision Tree SVG */}
+        <div className="lg:col-span-3 overflow-x-auto">
+          <svg viewBox="0 0 1000 520" className="w-full min-w-[800px]" style={{ height: 500 }}>
+            {/* Root node */}
+            <rect x={rootX - 80} y={rootY - 18} width="160" height="36" rx="18" fill="var(--color-primary, #3b82f6)" fillOpacity="0.15" stroke="var(--color-primary, #3b82f6)" strokeWidth="2" />
+            <text x={rootX} y={rootY + 5} textAnchor="middle" fill="var(--color-primary, #3b82f6)" fontSize="12" fontWeight="bold" fontFamily="monospace">THREAT INTELLIGENCE</text>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Hierarchical Tree */}
-        <div className="lg:col-span-2 space-y-1">
-          {/* Root */}
-          <div className="flex items-center gap-3 p-3 rounded-lg bg-primary/10 border border-primary/30 mb-4">
-            <div className="w-10 h-10 rounded-full bg-primary/20 border-2 border-primary flex items-center justify-center"><ShieldAlert className="h-5 w-5 text-primary" /></div>
-            <div><span className="font-mono font-bold text-primary">RAKSHAK THREAT INTELLIGENCE</span><p className="text-xs text-muted-foreground">{stats.campaigns} campaigns • {stats.total} samples</p></div>
-          </div>
+            {/* Lines from root to campaigns */}
+            {campaigns.map((camp, ci) => {
+              const cx = campStartX + ci * campSpacing;
+              return <line key={`root-${camp.id}`} x1={rootX} y1={rootY + 18} x2={cx} y2={campY - 22} stroke="var(--color-border, #334155)" strokeWidth="1.5" strokeDasharray="4 2" />;
+            })}
 
-          {/* Campaign branches */}
-          {filtered.map((camp, ci) => {
-            const isExpanded = expandedCamps.has(camp.id);
-            return (
-              <div key={camp.id}>
-                {/* Vertical tree line */}
-                <div className="relative ml-5">
-                  <div className="absolute left-0 top-0 bottom-0 w-px bg-border/40" />
+            {/* Campaign nodes */}
+            {campaigns.map((camp, ci) => {
+              const cx = campStartX + ci * campSpacing;
+              const color = RISK_COLOR[camp.risk] || "#888";
+              const isSelected = selectedNode?.type === "campaign" && selectedNode?.id === camp.id;
+              const members = camp.members.slice(0, 4);
+              const leafY = campY + 90;
+              const leafSpacing = 35;
+              const leafStartX = cx - ((members.length - 1) * leafSpacing) / 2;
+
+              return (
+                <g key={camp.id}>
                   {/* Campaign node */}
-                  <button onClick={() => toggleCamp(camp.id)} className={`relative flex items-center gap-3 w-full p-3 rounded-lg hover:bg-muted/20 transition-all ml-4 ${isExpanded ? "bg-muted/10" : ""}`}>
-                    <div className="absolute -left-4 top-1/2 w-4 h-px bg-border/40" />
-                    <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 border-2`} style={{ borderColor: RISK_COLOR[camp.topRisk], backgroundColor: RISK_COLOR[camp.topRisk] + "20" }}>
-                      <Users className="h-4 w-4" style={{ color: RISK_COLOR[camp.topRisk] }} />
-                    </div>
-                    {isExpanded ? <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" /> : <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />}
-                    <div className="flex-1 text-left min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono font-bold text-sm">{camp.id}</span>
-                        <Badge className={`text-[9px] h-4 border ${RISK_BG[camp.topRisk]}`}>{camp.topRisk}</Badge>
-                        <span className="text-[10px] text-muted-foreground">{camp.members.length} APKs</span>
-                      </div>
-                      <p className="text-[11px] text-muted-foreground truncate">{camp.threats.join(" • ")}</p>
-                    </div>
-                  </button>
+                  <g onClick={() => setSelectedNode({ type: "campaign", ...camp })} style={{ cursor: "pointer" }}>
+                    <rect x={cx - 55} y={campY - 22} width="110" height="44" rx="8" fill={color} fillOpacity={isSelected ? 0.3 : 0.12} stroke={isSelected ? "white" : color} strokeWidth={isSelected ? 2 : 1.5} />
+                    <text x={cx} y={campY - 2} textAnchor="middle" fill={color} fontSize="10" fontWeight="bold" fontFamily="monospace">{camp.id}</text>
+                    <text x={cx} y={campY + 12} textAnchor="middle" fill="var(--color-muted-foreground, #94a3b8)" fontSize="9" fontFamily="monospace">{camp.members.length} APKs</text>
+                  </g>
 
-                  {/* APK leaves */}
-                  {isExpanded && (
-                    <div className="ml-12 space-y-0.5 pb-2">
-                      {camp.members.map((apk, ai) => (
-                        <div key={apk.id} className="relative">
-                          <div className="absolute left-2 top-0 bottom-0 w-px bg-border/20" />
-                          <div className="absolute left-2 top-1/2 w-4 h-px bg-border/20" />
-                          <button onClick={() => setSelectedApk(apk)} className={`relative flex items-center gap-2 w-full p-2 pl-8 rounded-md transition-all text-left ${selectedApk?.id === apk.id ? "bg-primary/10 border border-primary/30" : "hover:bg-muted/15"}`}>
-                            <div className="w-5 h-5 rounded flex items-center justify-center shrink-0" style={{ backgroundColor: RISK_COLOR[apk.risk] + "20", border: `1px solid ${RISK_COLOR[apk.risk]}50` }}>
-                              <FileCode2 className="h-3 w-3" style={{ color: RISK_COLOR[apk.risk] }} />
-                            </div>
-                            <span className="font-mono text-xs truncate flex-1">{apk.name}</span>
-                            <span className="text-[10px] font-mono text-muted-foreground w-8 text-right">{apk.score}</span>
-                            <Badge variant="outline" className={`text-[8px] h-4 ${apk.verdict === "MALICIOUS" ? "border-red-500/40 text-red-400" : apk.verdict === "SUSPICIOUS" ? "border-yellow-500/40 text-yellow-400" : "border-green-500/40 text-green-400"}`}>{apk.verdict}</Badge>
-                          </button>
-                        </div>
-                      ))}
-                    </div>
+                  {/* Lines from campaign to APK leaves */}
+                  {members.map((apk, ai) => {
+                    const lx = leafStartX + ai * leafSpacing;
+                    return <line key={`${camp.id}-${apk.id}`} x1={cx} y1={campY + 22} x2={lx} y2={leafY - 14} stroke={RISK_COLOR[apk.risk] || "#888"} strokeWidth="1" opacity="0.5" />;
+                  })}
+
+                  {/* APK leaf nodes */}
+                  {members.map((apk, ai) => {
+                    const lx = leafStartX + ai * leafSpacing;
+                    const lColor = RISK_COLOR[apk.risk] || "#888";
+                    const isApkSel = selectedNode?.type === "apk" && selectedNode?.id === apk.id;
+                    return (
+                      <g key={apk.id} onClick={() => setSelectedNode({ type: "apk", ...apk })} style={{ cursor: "pointer" }}>
+                        <circle cx={lx} cy={leafY} r={isApkSel ? 15 : 12} fill={lColor} fillOpacity={isApkSel ? 0.9 : 0.7} stroke={isApkSel ? "white" : "none"} strokeWidth={isApkSel ? 2 : 0} />
+                        <text x={lx} y={leafY + 4} textAnchor="middle" fill="white" fontSize="8" fontWeight="bold" fontFamily="monospace">{apk.score}</text>
+                        {/* Verdict label below */}
+                        <text x={lx} y={leafY + 28} textAnchor="middle" fill={lColor} fontSize="7" fontFamily="monospace" opacity="0.8">
+                          {apk.verdict === "MALICIOUS" ? "MAL" : apk.verdict === "SUSPICIOUS" ? "SUS" : "CLN"}
+                        </text>
+                      </g>
+                    );
+                  })}
+
+                  {/* "+N more" indicator */}
+                  {camp.members.length > 4 && (
+                    <text x={cx} y={leafY + 50} textAnchor="middle" fill="var(--color-muted-foreground)" fontSize="9" fontFamily="monospace">+{camp.members.length - 4} more</text>
                   )}
-                </div>
-              </div>
-            );
-          })}
+                </g>
+              );
+            })}
 
-          {/* Unlinked */}
-          {unlinked.length > 0 && (
-            <div className="pt-4 mt-4 border-t border-border/20 ml-5">
-              <p className="text-xs font-mono text-muted-foreground uppercase mb-2 ml-4">Unlinked ({unlinked.length})</p>
-              <div className="ml-12 space-y-0.5">
-                {unlinked.slice(0, 10).map(apk => (
-                  <button key={apk.id} onClick={() => setSelectedApk(apk)} className={`flex items-center gap-2 w-full p-1.5 pl-4 rounded text-left transition-all ${selectedApk?.id === apk.id ? "bg-muted/30" : "hover:bg-muted/10"}`}>
-                    <div className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: RISK_COLOR[apk.risk] }} />
-                    <span className="font-mono text-[11px] truncate flex-1">{apk.name}</span>
-                    <span className="text-[10px] text-muted-foreground">{apk.score}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+            {/* Legend */}
+            <g transform="translate(20, 460)">
+              {[{ l: "Critical", c: "#ef4444" }, { l: "High", c: "#f97316" }, { l: "Medium", c: "#eab308" }, { l: "Low", c: "#22c55e" }].map((item, i) => (
+                <g key={item.l} transform={`translate(${i * 100}, 0)`}>
+                  <circle cx="6" cy="6" r="5" fill={item.c} opacity="0.7" />
+                  <text x="16" y="10" fill="var(--color-muted-foreground)" fontSize="9" fontFamily="monospace">{item.l}</text>
+                </g>
+              ))}
+            </g>
+          </svg>
         </div>
 
-        {/* Inspector */}
+        {/* Inspector panel */}
         <div>
           <Card className="sticky top-6">
-            <CardHeader className="pb-3"><CardTitle className="text-sm font-mono uppercase flex items-center gap-2"><Eye className="h-4 w-4" /> {selectedApk ? "APK Details" : "Select an APK"}</CardTitle></CardHeader>
+            <CardHeader className="pb-3"><CardTitle className="text-sm font-mono uppercase flex items-center gap-2"><Eye className="h-4 w-4" /> {selectedNode ? "Node Details" : "Select a Node"}</CardTitle></CardHeader>
             <CardContent>
-              {selectedApk ? (
-                <div className="space-y-4">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-lg flex items-center justify-center" style={{ backgroundColor: RISK_COLOR[selectedApk.risk] + "20", border: `2px solid ${RISK_COLOR[selectedApk.risk]}` }}>
-                      <FileCode2 className="h-5 w-5" style={{ color: RISK_COLOR[selectedApk.risk] }} />
+              {selectedNode?.type === "campaign" ? (
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2">
+                    <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ backgroundColor: RISK_COLOR[selectedNode.risk] + "20", border: `2px solid ${RISK_COLOR[selectedNode.risk]}` }}>
+                      <Users className="h-4 w-4" style={{ color: RISK_COLOR[selectedNode.risk] }} />
+                    </div>
+                    <div>
+                      <p className="font-mono font-bold text-sm">{selectedNode.id}</p>
+                      <Badge className={`text-[9px]`} style={{ backgroundColor: RISK_COLOR[selectedNode.risk] + "20", color: RISK_COLOR[selectedNode.risk], borderColor: RISK_COLOR[selectedNode.risk] + "40" }}>{selectedNode.risk}</Badge>
+                    </div>
+                  </div>
+                  <div className="space-y-1.5 pt-2 border-t border-border/30 text-sm">
+                    <div className="flex justify-between"><span className="text-muted-foreground text-xs">Samples</span><span className="font-mono font-bold">{selectedNode.members.length}</span></div>
+                    <div className="flex justify-between"><span className="text-muted-foreground text-xs">Threats</span><span className="font-mono text-xs text-right max-w-[120px] truncate">{selectedNode.threats.join(", ")}</span></div>
+                  </div>
+                </div>
+              ) : selectedNode?.type === "apk" ? (
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2">
+                    <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ backgroundColor: RISK_COLOR[selectedNode.risk] + "20", border: `2px solid ${RISK_COLOR[selectedNode.risk]}` }}>
+                      <FileCode2 className="h-4 w-4" style={{ color: RISK_COLOR[selectedNode.risk] }} />
                     </div>
                     <div className="min-w-0">
-                      <p className="font-mono font-bold text-sm truncate">{selectedApk.name}</p>
-                      <div className="flex items-center gap-2 mt-0.5">
-                        <Badge className={`text-[9px] border ${RISK_BG[selectedApk.risk]}`}>{selectedApk.risk}</Badge>
-                        <Badge variant="outline" className={`text-[9px] ${selectedApk.verdict === "MALICIOUS" ? "border-red-500/40 text-red-400" : "border-green-500/40 text-green-400"}`}>{selectedApk.verdict}</Badge>
-                      </div>
+                      <p className="font-mono font-bold text-xs truncate">{selectedNode.name}</p>
+                      <Badge variant="outline" className={`text-[8px] ${selectedNode.verdict === "MALICIOUS" ? "border-red-500/40 text-red-400" : "border-green-500/40 text-green-400"}`}>{selectedNode.verdict}</Badge>
                     </div>
                   </div>
-                  <div className="space-y-2 pt-3 border-t border-border/30">
-                    <div className="flex justify-between"><span className="text-xs text-muted-foreground">Risk Score</span><span className="font-mono text-sm font-bold" style={{ color: RISK_COLOR[selectedApk.risk] }}>{selectedApk.score}/100</span></div>
-                    <div className="flex justify-between"><span className="text-xs text-muted-foreground">Threat</span><span className="font-mono text-xs">{selectedApk.threat}</span></div>
-                    <div className="flex justify-between"><span className="text-xs text-muted-foreground">SHA256</span><span className="font-mono text-xs">{selectedApk.sha}</span></div>
+                  <div className="space-y-1.5 pt-2 border-t border-border/30 text-sm">
+                    <div className="flex justify-between"><span className="text-muted-foreground text-xs">Risk</span><span className="font-mono font-bold" style={{ color: RISK_COLOR[selectedNode.risk] }}>{selectedNode.score}/100</span></div>
+                    <div className="flex justify-between"><span className="text-muted-foreground text-xs">Threat</span><span className="font-mono text-xs">{selectedNode.threat}</span></div>
+                    <div className="flex justify-between"><span className="text-muted-foreground text-xs">SHA256</span><span className="font-mono text-[10px]">{selectedNode.sha}</span></div>
                   </div>
-                  <div className="pt-2"><div className="flex justify-between text-[10px] text-muted-foreground mb-1"><span>Risk</span><span>{selectedApk.score}%</span></div><div className="w-full h-2 rounded-full bg-muted overflow-hidden"><div className="h-full rounded-full transition-all duration-500" style={{ width: `${selectedApk.score}%`, backgroundColor: RISK_COLOR[selectedApk.risk] }} /></div></div>
-                  <Button variant="outline" size="sm" className="w-full" asChild><Link href={`/investigations/${selectedApk.id}`}><ExternalLink className="h-3 w-3 mr-2" /> View Full Report</Link></Button>
+                  <div className="w-full h-2 rounded-full bg-muted overflow-hidden"><div className="h-full rounded-full" style={{ width: `${selectedNode.score}%`, backgroundColor: RISK_COLOR[selectedNode.risk] }} /></div>
+                  <Button variant="outline" size="sm" className="w-full" asChild><Link href={`/investigations/${selectedNode.id}`}><ExternalLink className="h-3 w-3 mr-2" /> Full Report</Link></Button>
                 </div>
               ) : (
-                <div className="text-center py-12 text-muted-foreground"><Network className="h-10 w-10 mx-auto mb-3 opacity-20" /><p className="text-sm">Click any APK in the tree</p></div>
+                <div className="text-center py-10 text-muted-foreground"><Network className="h-10 w-10 mx-auto mb-3 opacity-20" /><p className="text-sm">Click any node in the tree</p></div>
               )}
             </CardContent>
           </Card>
