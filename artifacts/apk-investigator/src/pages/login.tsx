@@ -33,17 +33,23 @@ export default function LoginPage() {
 
   return (
     <div className="min-h-screen w-full flex items-center justify-center relative overflow-hidden bg-[#020817]">
-      {/* Background image */}
+      {/* Background image — falls back to gradient if image not found */}
       <div
-        className="absolute inset-0 z-0 bg-cover bg-center bg-no-repeat transition-transform duration-[20s] hover:scale-105"
+        className="absolute inset-0 z-0 bg-cover bg-center bg-no-repeat"
         style={{ backgroundImage: 'url("/login-bg.png")' }}
       />
+      {/* Fallback gradient background (visible when no image) */}
+      <div className="absolute inset-0 z-0 bg-gradient-to-br from-[#0a1628] via-[#0d2847] to-[#020817]" />
+      {/* Decorative elements */}
+      <div className="absolute inset-0 z-[1]" style={{ backgroundImage: 'radial-gradient(circle at 20% 50%, rgba(0,100,255,0.08) 0%, transparent 50%), radial-gradient(circle at 80% 30%, rgba(0,200,255,0.06) 0%, transparent 40%), radial-gradient(circle at 60% 80%, rgba(100,0,255,0.04) 0%, transparent 40%)' }} />
+      {/* Grid pattern */}
+      <div className="absolute inset-0 z-[2] opacity-[0.04]" style={{ backgroundImage: 'linear-gradient(rgba(0,200,255,0.3) 1px, transparent 1px), linear-gradient(90deg, rgba(0,200,255,0.3) 1px, transparent 1px)', backgroundSize: '60px 60px' }} />
       {/* Gradient overlay */}
       <div className="absolute inset-0 z-10 bg-gradient-to-t from-[#020817]/90 via-[#020817]/40 to-[#020817]/80 backdrop-blur-[2px]" />
 
       {/* Login card */}
       <div className="relative z-20 w-full max-w-lg p-4 animate-in fade-in zoom-in duration-500">
-        <Card className="border-white/10 bg-white/5 backdrop-blur-2xl shadow-[0_0_50px_rgba(0,0,0,0.5)] border-t-white/20">
+        <Card className="border-white/15 bg-white/[0.07] backdrop-blur-2xl shadow-[0_0_60px_rgba(0,100,255,0.1)] border-t-white/25">
           <CardHeader className="text-center space-y-4 pb-2">
             <div className="mx-auto w-20 h-20 rounded-2xl bg-primary/10 border border-white/20 flex items-center justify-center backdrop-blur-md shadow-inner">
               <div className="relative">
