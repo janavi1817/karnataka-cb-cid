@@ -90,7 +90,7 @@ function KarnatakaMap({ districts }: { districts: typeof DISTRICT_DATA }) {
     <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
       <div className="lg:col-span-3 relative rounded-xl overflow-hidden border border-border/50" style={{ minHeight: 440 }}>
         {/* Karnataka cyber-forensics map background */}
-        <img src="/karnataka-cyber-map.png" alt="Karnataka Cyber Map" className="absolute inset-0 w-full h-full object-cover pointer-events-none" />
+        <img src="/karnataka-cyber-map.jpeg" alt="Karnataka Cyber Map" className="absolute inset-0 w-full h-full object-cover pointer-events-none" />
         {/* Hotspots */}
         <div className="relative w-full" style={{ minHeight: 440 }}>
           {hotspots.map((hs) => {
