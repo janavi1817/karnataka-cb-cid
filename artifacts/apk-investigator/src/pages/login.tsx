@@ -42,8 +42,8 @@ export default function LoginPage() {
 
       <Card className="relative w-full max-w-md border-border/50 bg-card/80 backdrop-blur-xl shadow-2xl">
         <CardHeader className="text-center space-y-4 pb-2">
-          <div className="mx-auto w-16 h-16 rounded-full bg-primary/10 border-2 border-primary/30 flex items-center justify-center">
-            <ShieldAlert className="h-8 w-8 text-primary" />
+          <div className="mx-auto w-20 h-20 mb-2">
+            <img src="/rakshak-logo.svg" alt="RAKSHAK" className="w-full h-full" />
           </div>
           <div>
             <h1 className="text-2xl font-bold font-mono uppercase tracking-wider text-primary">RAKSHAK</h1>

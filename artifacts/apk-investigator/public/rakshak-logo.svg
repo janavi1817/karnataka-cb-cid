@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" fill="none">
+  <!-- RAKSHAK Shield Logo -->
+  <!-- Outer shield -->
+  <path d="M100,10 L175,45 L175,110 C175,155 140,185 100,195 C60,185 25,155 25,110 L25,45 Z" fill="url(#shieldGrad)" stroke="#0095ff" stroke-width="3"/>
+  <!-- Inner shield -->
+  <path d="M100,25 L160,52 L160,108 C160,145 132,170 100,180 C68,170 40,145 40,108 L40,52 Z" fill="#0a1628" stroke="#00d4ff" stroke-width="1.5" opacity="0.9"/>
+  <!-- Lock/eye symbol -->
+  <circle cx="100" cy="90" r="22" fill="none" stroke="#00d4ff" stroke-width="2.5"/>
+  <circle cx="100" cy="90" r="8" fill="#00d4ff"/>
+  <!-- Scan lines -->
+  <line x1="70" y1="90" x2="78" y2="90" stroke="#00d4ff" stroke-width="2"/>
+  <line x1="122" y1="90" x2="130" y2="90" stroke="#00d4ff" stroke-width="2"/>
+  <line x1="100" y1="60" x2="100" y2="68" stroke="#00d4ff" stroke-width="2"/>
+  <line x1="100" y1="112" x2="100" y2="120" stroke="#00d4ff" stroke-width="2"/>
+  <!-- R letter -->
+  <text x="100" y="155" text-anchor="middle" font-family="monospace" font-size="18" font-weight="bold" fill="#00d4ff" letter-spacing="2">RAKSHAK</text>
+  <defs>
+    <linearGradient id="shieldGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0d2847"/>
+      <stop offset="100%" stop-color="#0a1628"/>
+    </linearGradient>
+  </defs>
+</svg>
