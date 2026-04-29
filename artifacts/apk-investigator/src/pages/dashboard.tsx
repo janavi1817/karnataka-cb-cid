@@ -430,55 +430,10 @@ export default function Dashboard() {
             </div>
           </CardContent>
         </Card>
-        <Card className="cyber-card">
-          <CardHeader><CardTitle className="text-sm font-mono uppercase flex items-center gap-2"><BugPlay className="h-4 w-4 text-primary" /> Top Malware Behaviors</CardTitle></CardHeader>
-          <CardContent>
-            <div className="flex gap-4">
-              {/* Donut chart */}
-              <div className="w-[140px] h-[180px] shrink-0">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie data={topBehaviors.slice(0, 5).map((b: any) => ({ name: b.title, value: b.count }))} cx="50%" cy="50%" innerRadius={35} outerRadius={55} paddingAngle={4} dataKey="value" animationDuration={1500}>
-                      {topBehaviors.slice(0, 5).map((_: any, i: number) => (
-                        <Cell key={i} fill={["#ef4444", "#f97316", "#eab308", "#22c55e", "#3b82f6"][i]} />
-                      ))}
-                    </Pie>
-                    <Tooltip contentStyle={{ backgroundColor: "var(--color-card)", border: "1px solid var(--color-border)", borderRadius: "8px", color: "var(--color-foreground)", fontSize: 11 }} />
-                  </PieChart>
-                </ResponsiveContainer>
-              </div>
-              {/* Treemap-style blocks */}
-              <div className="flex-1 space-y-2">
-                {topBehaviors.slice(0, 5).map((beh: any, i: number) => {
-                  const maxCount = topBehaviors[0]?.count || 1;
-                  const pct = Math.max((beh.count / maxCount) * 100, 15);
-                  const colors = ["#ef4444", "#f97316", "#eab308", "#22c55e", "#3b82f6"];
-                  return (
-                    <div key={i} className="flex items-center gap-2">
-                      <div className="rounded-md h-7 transition-all duration-700 flex items-center px-2" style={{ width: `${pct}%`, backgroundColor: colors[i] + "20", borderLeft: `3px solid ${colors[i]}`, minWidth: 60 }}>
-                        <span className="text-[9px] font-mono font-bold truncate" style={{ color: colors[i] }}>{beh.title}</span>
-                      </div>
-                      <span className="text-[10px] font-mono font-bold shrink-0">{beh.count}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </CardContent>
-        </Card>
       </div>
 
-      {/* ML Model Accuracy + Top Offenders */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* ML Model Metrics */}
-        <Card className="cyber-card animate-slide-up">
-          <CardHeader><CardTitle className="text-sm font-mono uppercase flex items-center gap-2"><Zap className="h-4 w-4 text-primary" /> ML Model Accuracy</CardTitle></CardHeader>
-          <CardContent>
-            <MLMetrics />
-          </CardContent>
-        </Card>
-
-        {/* Top Offenders */}
+      {/* Top Offenders */}
+      <div className="grid grid-cols-1 gap-6">
         <Card className="cyber-card animate-slide-up">
           <CardHeader><CardTitle className="text-sm font-mono uppercase flex items-center gap-2"><AlertTriangle className="h-4 w-4 text-destructive" /> Top Offenders</CardTitle></CardHeader>
           <CardContent>

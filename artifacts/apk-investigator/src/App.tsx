@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppLayout } from "@/components/layout/app-layout";
 import { AuthProvider, useAuth } from "@/lib/auth-context";
 import { ThemeProvider } from "@/lib/theme-context";
+import { IntelligenceAgent } from "@/components/intelligence-agent";
 import LoginPage from "@/pages/login";
 import Dashboard from "@/pages/dashboard";
 import InvestigationsList from "@/pages/investigations/list";
@@ -57,6 +58,7 @@ export default function App() {
             <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
               <AppRouter />
             </WouterRouter>
+            <IntelligenceAgent />
             <Toaster />
           </TooltipProvider>
         </AuthProvider>
