@@ -68,22 +68,24 @@ function KarnatakaMap({ districts }: { districts: typeof DISTRICT_DATA }) {
   const sorted = [...districts].sort((a, b) => b.cases - a.cases);
   const selectedD = districts.find(x => x.name === selected);
 
+  // Positions mapped to the karnataka-cyber-map.jpeg image
+  // The map outline occupies roughly: left 15%-75%, top 10%-88%
   const hotspots: { name: string; top: number; left: number }[] = [
-    { name: "Belagavi", top: 14, left: 18 },
-    { name: "Hubli-Dharwad", top: 20, left: 28 },
-    { name: "Kalaburagi", top: 12, left: 60 },
-    { name: "Raichur", top: 20, left: 55 },
-    { name: "Ballari", top: 28, left: 52 },
-    { name: "Davangere", top: 33, left: 42 },
-    { name: "Shivamogga", top: 36, left: 28 },
-    { name: "Chitradurga", top: 37, left: 48 },
-    { name: "Udupi", top: 42, left: 14 },
-    { name: "Tumakuru", top: 45, left: 50 },
-    { name: "Hassan", top: 50, left: 32 },
-    { name: "Mangaluru", top: 55, left: 14 },
-    { name: "Bengaluru Rural", top: 49, left: 57 },
-    { name: "Bengaluru Urban", top: 52, left: 64 },
-    { name: "Mysuru", top: 60, left: 40 },
+    { name: "Belagavi", top: 22, left: 22 },
+    { name: "Hubli-Dharwad", top: 30, left: 32 },
+    { name: "Kalaburagi", top: 18, left: 58 },
+    { name: "Raichur", top: 28, left: 55 },
+    { name: "Ballari", top: 35, left: 50 },
+    { name: "Davangere", top: 42, left: 42 },
+    { name: "Shivamogga", top: 46, left: 32 },
+    { name: "Chitradurga", top: 45, left: 48 },
+    { name: "Udupi", top: 52, left: 20 },
+    { name: "Tumakuru", top: 55, left: 50 },
+    { name: "Hassan", top: 60, left: 35 },
+    { name: "Mangaluru", top: 65, left: 22 },
+    { name: "Bengaluru Rural", top: 60, left: 58 },
+    { name: "Bengaluru Urban", top: 65, left: 62 },
+    { name: "Mysuru", top: 75, left: 45 },
   ];
 
   return (
