@@ -33,12 +33,12 @@ export default function LoginPage() {
 
   return (
     <div className="min-h-screen w-full flex items-center justify-center relative overflow-hidden bg-[#020817]">
-      {/* Background image — falls back to gradient if image not found */}
+      {/* Background image */}
       <div
-        className="absolute inset-0 z-0 bg-cover bg-center bg-no-repeat"
+        className="absolute inset-0 z-[1] bg-cover bg-center bg-no-repeat"
         style={{ backgroundImage: 'url("/login-bg.png")' }}
       />
-      {/* Fallback gradient background (visible when no image) */}
+      {/* Fallback gradient (behind image, visible if image fails) */}
       <div className="absolute inset-0 z-0 bg-gradient-to-br from-[#0a1628] via-[#0d2847] to-[#020817]" />
       {/* Decorative elements */}
       <div className="absolute inset-0 z-[1]" style={{ backgroundImage: 'radial-gradient(circle at 20% 50%, rgba(0,100,255,0.08) 0%, transparent 50%), radial-gradient(circle at 80% 30%, rgba(0,200,255,0.06) 0%, transparent 40%), radial-gradient(circle at 60% 80%, rgba(100,0,255,0.04) 0%, transparent 40%)' }} />

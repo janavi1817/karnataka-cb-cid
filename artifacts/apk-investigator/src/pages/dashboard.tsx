@@ -68,60 +68,51 @@ function KarnatakaMap({ districts }: { districts: typeof DISTRICT_DATA }) {
   const sorted = [...districts].sort((a, b) => b.cases - a.cases);
   const selectedD = districts.find(x => x.name === selected);
 
-  // Positions calibrated from the actual rendered map screenshot
-  // Districts positioned to match their label locations in the image
+  // Positions measured from the actual rendered screenshot
   const hotspots: { name: string; top: number; left: number }[] = [
-    { name: "Hubli-Dharwad", top: 2, left: 15 },
-    { name: "Belagavi", top: 22, left: 8 },
-    { name: "Kalaburagi", top: 5, left: 65 },
-    { name: "Raichur", top: 20, left: 60 },
-    { name: "Ballari", top: 28, left: 60 },
-    { name: "Davangere", top: 52, left: 30 },
-    { name: "Shivamogga", top: 58, left: 15 },
-    { name: "Chitradurga", top: 52, left: 55 },
-    { name: "Udupi", top: 66, left: 8 },
-    { name: "Tumakuru", top: 65, left: 55 },
-    { name: "Hassan", top: 76, left: 30 },
-    { name: "Mangaluru", top: 30, left: 10 },
-    { name: "Bengaluru Rural", top: 68, left: 72 },
-    { name: "Bengaluru Urban", top: 72, left: 78 },
-    { name: "Mysuru", top: 85, left: 40 },
+    { name: "Belagavi", top: 16, left: 28 },
+    { name: "Hubli-Dharwad", top: 27, left: 30 },
+    { name: "Kalaburagi", top: 8, left: 55 },
+    { name: "Raichur", top: 15, left: 55 },
+    { name: "Ballari", top: 25, left: 58 },
+    { name: "Davangere", top: 38, left: 42 },
+    { name: "Shivamogga", top: 44, left: 32 },
+    { name: "Chitradurga", top: 40, left: 52 },
+    { name: "Udupi", top: 52, left: 25 },
+    { name: "Tumakuru", top: 52, left: 55 },
+    { name: "Hassan", top: 62, left: 40 },
+    { name: "Mangaluru", top: 60, left: 25 },
+    { name: "Bengaluru Rural", top: 55, left: 65 },
+    { name: "Bengaluru Urban", top: 60, left: 68 },
+    { name: "Mysuru", top: 80, left: 48 },
   ];
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
-      <div className="lg:col-span-3 relative rounded-xl overflow-hidden border border-border/50" style={{ minHeight: 440 }}>
-        {/* Karnataka cyber-forensics map background */}
-        <img src="/karnataka-cyber-map.jpeg" alt="Karnataka Cyber Map" className="absolute inset-0 w-full h-full object-cover pointer-events-none" />
-        {/* Hotspots */}
-        <div className="relative w-full" style={{ minHeight: 440 }}>
-          {hotspots.map((hs) => {
-            const d = districts.find(x => x.name === hs.name);
-            if (!d) return null;
-            const size = Math.max(20, Math.min(d.cases * 0.9, 50));
-            const isSel = selected === d.name;
-            const isHot = d.cases > 20;
-            const glowColor = d.cases > 30 ? "#ef4444" : d.cases > 15 ? "#f97316" : d.cases > 8 ? "#eab308" : "#22c55e";
-            return (
-              <div key={d.name} onClick={() => setSelected(isSel ? null : d.name)} className="absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer z-10" style={{ top: `${hs.top}%`, left: `${hs.left}%` }}>
-                {isHot && <div className="absolute rounded-full animate-ping" style={{ width: size + 20, height: size + 20, top: -10, left: -10, backgroundColor: glowColor, opacity: 0.15 }} />}
-                <div className="absolute rounded-full" style={{ width: size + 12, height: size + 12, top: -6, left: -6, backgroundColor: glowColor, opacity: isSel ? 0.3 : 0.1, filter: `blur(${isSel ? 4 : 2}px)` }} />
-                <div className="rounded-full flex items-center justify-center font-mono font-bold text-white" style={{ width: size, height: size, backgroundColor: glowColor, fontSize: size > 28 ? 12 : 9, boxShadow: `0 0 ${isSel ? 25 : 10}px ${glowColor}60`, border: isSel ? '2px solid white' : `1px solid ${glowColor}80` }}>
-                  {d.cases}
-                </div>
-                {(isSel || d.cases > 12) && (
-                  <div className="absolute whitespace-nowrap" style={{ bottom: size + 4, left: '50%', transform: 'translateX(-50%)' }}>
-                    <span className="font-mono font-bold px-1.5 py-0.5 rounded text-[9px]" style={{ color: "white", backgroundColor: `${glowColor}30`, border: `1px solid ${glowColor}40`, textShadow: `0 0 8px ${glowColor}` }}>
-                      {d.name}
-                    </span>
-                  </div>
-                )}
-                {/* Connector line for labeled districts */}
-                {isSel && <svg className="absolute pointer-events-none" style={{ top: -30, left: size/2 - 1, width: 2, height: 28 }}><line x1="1" y1="0" x2="1" y2="28" stroke={glowColor} strokeWidth="1" opacity="0.5"/></svg>}
+      {/* Map with hotspots */}
+      <div className="lg:col-span-3 relative rounded-xl overflow-hidden border border-border/50">
+        <img src="/karnataka-cyber-map.jpeg" alt="Karnataka" className="w-full h-auto" />
+        {/* Hotspot overlay */}
+        {hotspots.map((hs) => {
+          const d = districts.find(x => x.name === hs.name);
+          if (!d) return null;
+          const size = Math.max(18, Math.min(d.cases * 0.8, 44));
+          const isSel = selected === d.name;
+          const color = d.cases > 30 ? "#ef4444" : d.cases > 15 ? "#f97316" : d.cases > 8 ? "#eab308" : "#22c55e";
+          return (
+            <div key={d.name} onClick={() => setSelected(isSel ? null : d.name)}
+              className="absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer z-10"
+              style={{ top: `${hs.top}%`, left: `${hs.left}%` }}>
+              {d.cases > 20 && <div className="absolute rounded-full animate-ping" style={{ width: size + 14, height: size + 14, top: -7, left: -7, backgroundColor: color, opacity: 0.12 }} />}
+              <div className="rounded-full flex items-center justify-center font-mono font-bold text-white shadow-lg"
+                style={{ width: size, height: size, backgroundColor: color, fontSize: size > 26 ? 11 : 8,
+                  border: isSel ? '2px solid white' : '1px solid rgba(255,255,255,0.4)',
+                  boxShadow: `0 0 ${isSel ? 15 : 6}px ${color}60` }}>
+                {d.cases}
               </div>
-            );
-          })}
-        </div>
+            </div>
+          );
+        })}
       </div>
 
       {/* Stats panel */}
@@ -144,7 +135,7 @@ function KarnatakaMap({ districts }: { districts: typeof DISTRICT_DATA }) {
             </div>
           </div>
         ) : (
-          <div className="p-4 rounded-xl bg-muted/10 border border-dashed border-border/30 text-center text-sm text-muted-foreground">Click any district on the map</div>
+          <div className="p-4 rounded-xl bg-muted/10 border border-dashed border-border/30 text-center text-sm text-muted-foreground">Click any district dot on the map</div>
         )}
         <div className="rounded-xl border border-border/50 overflow-hidden">
           <div className="px-3 py-2 bg-muted/20 border-b border-border/50"><span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground">District Rankings</span></div>
