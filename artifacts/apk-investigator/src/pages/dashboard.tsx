@@ -68,23 +68,23 @@ function KarnatakaMap({ districts }: { districts: typeof DISTRICT_DATA }) {
   const sorted = [...districts].sort((a, b) => b.cases - a.cases);
   const selectedD = districts.find(x => x.name === selected);
 
-  // Positions calibrated from screenshot 29-04-2026
+  // Positions shifted right and down to align with district labels
   const hotspots: { name: string; top: number; left: number }[] = [
-    { name: "Belagavi", top: 17, left: 18 },
-    { name: "Hubli-Dharwad", top: 6, left: 22 },
-    { name: "Kalaburagi", top: 6, left: 52 },
-    { name: "Raichur", top: 15, left: 48 },
-    { name: "Ballari", top: 28, left: 48 },
-    { name: "Davangere", top: 42, left: 30 },
-    { name: "Shivamogga", top: 48, left: 20 },
-    { name: "Chitradurga", top: 44, left: 42 },
-    { name: "Udupi", top: 58, left: 15 },
-    { name: "Tumakuru", top: 58, left: 46 },
-    { name: "Hassan", top: 68, left: 34 },
-    { name: "Mangaluru", top: 62, left: 10 },
-    { name: "Bengaluru Rural", top: 62, left: 58 },
-    { name: "Bengaluru Urban", top: 66, left: 56 },
-    { name: "Mysuru", top: 82, left: 42 },
+    { name: "Belagavi", top: 19, left: 22 },
+    { name: "Hubli-Dharwad", top: 30, left: 28 },
+    { name: "Kalaburagi", top: 9, left: 58 },
+    { name: "Raichur", top: 18, left: 54 },
+    { name: "Ballari", top: 31, left: 54 },
+    { name: "Davangere", top: 45, left: 36 },
+    { name: "Shivamogga", top: 51, left: 24 },
+    { name: "Chitradurga", top: 47, left: 48 },
+    { name: "Udupi", top: 60, left: 18 },
+    { name: "Tumakuru", top: 61, left: 52 },
+    { name: "Hassan", top: 72, left: 40 },
+    { name: "Mangaluru", top: 66, left: 14 },
+    { name: "Bengaluru Rural", top: 66, left: 64 },
+    { name: "Bengaluru Urban", top: 70, left: 62 },
+    { name: "Mysuru", top: 86, left: 48 },
   ];
 
   return (
@@ -421,37 +421,6 @@ export default function Dashboard() {
                 <span key={i} className="text-[9px] font-mono px-2 py-0.5 rounded bg-muted border border-border/50">{ioc.type}: {ioc.occurrences}</span>
               ))}
             </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Top Offenders */}
-      <div className="grid grid-cols-1 gap-6">
-        <Card className="cyber-card animate-slide-up">
-          <CardHeader><CardTitle className="text-sm font-mono uppercase flex items-center gap-2"><AlertTriangle className="h-4 w-4 text-destructive" /> Top Offenders</CardTitle></CardHeader>
-          <CardContent>
-            {!recent ? <Skeleton className="h-40" /> : (
-              <div className="space-y-2">
-                {recent.filter((r: any) => r.verdict === "MALICIOUS").slice(0, 5).map((inv: any, i: number) => (
-                  <Link key={inv.id} href={`/investigations/${inv.id}`} className="block">
-                    <div className="flex items-center gap-3 p-2 rounded-md border border-border/50 hover:border-primary/30 transition-all">
-                      <span className="text-[10px] font-mono text-muted-foreground w-4">{i + 1}</span>
-                      <RiskBadge level={inv.riskLevel} />
-                      <div className="flex-1 min-w-0">
-                        <div className="font-mono text-xs font-bold truncate">{inv.sampleName}</div>
-                        <div className="text-[10px] text-muted-foreground">{inv.primaryThreatType}</div>
-                      </div>
-                      <div className="text-right">
-                        <div className="text-sm font-bold font-mono" style={{ color: RISK_COLORS[inv.riskLevel as keyof typeof RISK_COLORS] }}>{inv.riskScore}</div>
-                      </div>
-                    </div>
-                  </Link>
-                ))}
-                {recent.filter((r: any) => r.verdict === "MALICIOUS").length === 0 && (
-                  <div className="text-center py-6 text-muted-foreground text-sm">No malicious samples detected</div>
-                )}
-              </div>
-            )}
           </CardContent>
         </Card>
       </div>
