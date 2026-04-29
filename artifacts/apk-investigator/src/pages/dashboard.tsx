@@ -88,11 +88,11 @@ function KarnatakaMap({ districts }: { districts: typeof DISTRICT_DATA }) {
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
-      <div className="lg:col-span-3 relative rounded-xl overflow-hidden border border-border/50" style={{ minHeight: 420 }}>
-        {/* Colored district polygons map */}
-        <img src="/karnataka-districts.svg" alt="Karnataka Districts" className="absolute inset-0 w-full h-full object-contain pointer-events-none" style={{ opacity: 0.7 }} />
+      <div className="lg:col-span-3 relative rounded-xl overflow-hidden border border-border/50" style={{ minHeight: 440 }}>
+        {/* Karnataka cyber-forensics map background */}
+        <img src="/karnataka-cyber-map.png" alt="Karnataka Cyber Map" className="absolute inset-0 w-full h-full object-cover pointer-events-none" />
         {/* Hotspots */}
-        <div className="relative w-full" style={{ minHeight: 420 }}>
+        <div className="relative w-full" style={{ minHeight: 440 }}>
           {hotspots.map((hs) => {
             const d = districts.find(x => x.name === hs.name);
             if (!d) return null;
