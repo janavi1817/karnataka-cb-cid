@@ -1,303 +1,231 @@
-import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import React, { useState, useMemo } from "react";
 import { Link } from "wouter";
-import { useListInvestigations, getListInvestigationsQueryKey, useListCampaigns, getListCampaignsQueryKey } from "@workspace/api-client-react";
+import { useListInvestigations, getListInvestigationsQueryKey } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
-import { Network, ExternalLink, Eye, ShieldAlert, X } from "lucide-react";
+import { Network, FileCode2, Users, ExternalLink, Eye, ShieldAlert, ZoomIn, ZoomOut, Maximize2 } from "lucide-react";
 
-// ── Types ──
-interface GNode { id: string; label: string; type: "root" | "domain" | "ip" | "campaign" | "apk" | "unlinked"; x: number; y: number; vx: number; vy: number; r: number; color: string; data?: any; fixed?: boolean; }
-interface GEdge { source: string; target: string; color: string; }
-
-const COLORS = { root: "#e2e8f0", domain: "#06b6d4", ip: "#22c55e", campaign: "#f59e0b", apk: "#ef4444", unlinked: "#4b5563" };
+const RC: Record<string, string> = { Critical: "#ef4444", High: "#f97316", Medium: "#eab308", Low: "#22c55e" };
 
 export default function NetworkGraph() {
-  const { data: investigations, isLoading: invLoading } = useListInvestigations({}, { query: { queryKey: getListInvestigationsQueryKey({}) } });
-  const { data: campaigns, isLoading: campLoading } = useListCampaigns({ query: { queryKey: getListCampaignsQueryKey() } });
-  const [selectedNode, setSelectedNode] = useState<GNode | null>(null);
+  const { data: investigations, isLoading } = useListInvestigations({}, { query: { queryKey: getListInvestigationsQueryKey({}) } });
+  const [selectedNode, setSelectedNode] = useState<any>(null);
+  const [expandedCamps, setExpandedCamps] = useState<Set<string>>(new Set());
   const [hoveredNode, setHoveredNode] = useState<string | null>(null);
-  const [dragNode, setDragNode] = useState<string | null>(null);
-  const svgRef = useRef<SVGSVGElement>(null);
-  const nodesRef = useRef<GNode[]>([]);
-  const [tick, setTick] = useState(0);
+  const [zoom, setZoom] = useState(1);
 
-  const inv = useMemo(() => Array.isArray(investigations) ? investigations : [], [investigations]);
-  const camp = useMemo(() => Array.isArray(campaigns) ? campaigns : [], [campaigns]);
+  const { campaigns, stats } = useMemo(() => {
+    const inv = Array.isArray(investigations) ? investigations : [];
+    const cm = new Map<string, { id: string; risk: string; threats: string[]; members: any[] }>();
+    for (const i of inv) {
+      if (!i.clusterId) continue;
+      let c = cm.get(i.clusterId);
+      if (!c) { c = { id: i.clusterId, risk: "Low", threats: [], members: [] }; cm.set(i.clusterId, c); }
+      c.members.push({ id: i.id, name: i.sampleName, risk: i.riskLevel, score: i.riskScore, verdict: i.verdict, threat: i.primaryThreatType, sha: i.sha256?.slice(0, 12) + "..." });
+      if (!c.threats.includes(i.primaryThreatType)) c.threats.push(i.primaryThreatType);
+      const rk: Record<string, number> = { Critical: 4, High: 3, Medium: 2, Low: 1 };
+      if ((rk[i.riskLevel] || 0) > (rk[c.risk] || 0)) c.risk = i.riskLevel;
+    }
+    return { campaigns: [...cm.values()].sort((a, b) => b.members.length - a.members.length).slice(0, 8),
+      stats: { total: inv.length, malicious: inv.filter(i => i.verdict === "MALICIOUS").length, campaigns: cm.size } };
+  }, [investigations]);
 
-  const stats = useMemo(() => ({
-    total: inv.length,
-    malicious: inv.filter(i => i.verdict === "MALICIOUS").length,
-    campaigns: camp.length,
-    connections: inv.filter(i => i.clusterId).length,
-  }), [inv, camp]);
+  const toggleCamp = (id: string) => {
+    setExpandedCamps(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  };
 
-  // ── Build graph ──
-  const { nodes: initNodes, edges } = useMemo(() => {
-    const ns: GNode[] = [];
-    const es: GEdge[] = [];
-    const W = 900, H = 600;
+  if (isLoading) return <div className="p-8 space-y-4"><Skeleton className="h-10 w-64" /><Skeleton className="h-[600px]" /></div>;
 
-    // Root
-    ns.push({ id: "root", label: "Fraud Infrastructure Root", type: "root", x: W / 2, y: H / 2, vx: 0, vy: 0, r: 28, color: COLORS.root, fixed: true });
-
-    // Domain node
-    ns.push({ id: "domain", label: `Domain\n${inv.filter(i => i.clusterId).length} APKs`, type: "domain", x: W / 2 - 120, y: H / 2 - 60, vx: 0, vy: 0, r: 20, color: COLORS.domain });
-    es.push({ source: "root", target: "domain", color: COLORS.domain });
-
-    // IP node
-    ns.push({ id: "ip", label: "185.123.45.67", type: "ip", x: W / 2 + 150, y: H / 2 + 30, vx: 0, vy: 0, r: 16, color: COLORS.ip });
-    es.push({ source: "root", target: "ip", color: COLORS.ip });
-
-    // C2 URL label node
-    ns.push({ id: "c2url", label: "http://c2.controlserver.xyz/api", type: "domain", x: W / 2 + 20, y: H / 2 + 80, vx: 0, vy: 0, r: 4, color: "#06b6d4" });
-    es.push({ source: "root", target: "c2url", color: "#06b6d480" });
-
-    // Campaign nodes
-    const topCamps = camp.slice(0, 6);
-    topCamps.forEach((c, i) => {
-      const angle = (i / topCamps.length) * Math.PI * 2 - Math.PI / 2;
-      const dist = 180 + Math.random() * 40;
-      ns.push({ id: c.clusterId, label: `${c.clusterId}\n${c.sampleCount} APKs`, type: "campaign", x: W / 2 + Math.cos(angle) * dist, y: H / 2 + Math.sin(angle) * dist, vx: 0, vy: 0, r: 14 + c.sampleCount * 0.5, color: COLORS.campaign, data: c });
-      es.push({ source: "root", target: c.clusterId, color: COLORS.campaign });
-      es.push({ source: "domain", target: c.clusterId, color: "#06b6d440" });
-    });
-
-    // APK nodes linked to campaigns
-    const linked = inv.filter(i => i.clusterId).slice(0, 50);
-    linked.forEach((apk, i) => {
-      const campNode = ns.find(n => n.id === apk.clusterId);
-      if (!campNode) return;
-      const angle = (i * 2.4) + Math.random();
-      const dist = 40 + Math.random() * 30;
-      ns.push({ id: `apk-${apk.id}`, label: apk.sampleName, type: "apk", x: campNode.x + Math.cos(angle) * dist, y: campNode.y + Math.sin(angle) * dist, vx: 0, vy: 0, r: 6 + (apk.riskScore > 80 ? 3 : 0), color: apk.verdict === "MALICIOUS" ? "#ef4444" : apk.verdict === "SUSPICIOUS" ? "#f97316" : "#22c55e", data: apk });
-      es.push({ source: apk.clusterId!, target: `apk-${apk.id}`, color: apk.verdict === "MALICIOUS" ? "#ef444460" : "#f9731640" });
-    });
-
-    // Unlinked samples
-    const unlinked = inv.filter(i => !i.clusterId).slice(0, 40);
-    unlinked.forEach((apk, i) => {
-      const angle = (i / unlinked.length) * Math.PI * 1.5 + 0.5;
-      ns.push({ id: `ul-${apk.id}`, label: apk.sampleName, type: "unlinked", x: W - 100 + Math.cos(angle) * (30 + i * 2), y: H - 100 + Math.sin(angle) * (30 + i * 2), vx: 0, vy: 0, r: 4, color: COLORS.unlinked, data: apk });
-    });
-
-    return { nodes: ns, edges: es };
-  }, [inv, camp]);
-
-  // ── Force simulation ──
-  useEffect(() => {
-    nodesRef.current = initNodes.map(n => ({ ...n }));
-    let running = true;
-    let frame = 0;
-    const alpha = { value: 1 };
-
-    const simulate = () => {
-      if (!running || alpha.value < 0.001) return;
-      alpha.value *= 0.995;
-      const nodes = nodesRef.current;
-
-      // Repulsion between all nodes
-      for (let i = 0; i < nodes.length; i++) {
-        for (let j = i + 1; j < nodes.length; j++) {
-          const dx = nodes[j].x - nodes[i].x;
-          const dy = nodes[j].y - nodes[i].y;
-          const dist = Math.max(Math.sqrt(dx * dx + dy * dy), 1);
-          const force = (300 * alpha.value) / (dist * dist);
-          const fx = dx / dist * force;
-          const fy = dy / dist * force;
-          if (!nodes[i].fixed) { nodes[i].vx -= fx; nodes[i].vy -= fy; }
-          if (!nodes[j].fixed) { nodes[j].vx += fx; nodes[j].vy += fy; }
-        }
-      }
-
-      // Attraction along edges
-      edges.forEach(e => {
-        const s = nodes.find(n => n.id === e.source);
-        const t = nodes.find(n => n.id === e.target);
-        if (!s || !t) return;
-        const dx = t.x - s.x;
-        const dy = t.y - s.y;
-        const dist = Math.max(Math.sqrt(dx * dx + dy * dy), 1);
-        const force = (dist - 80) * 0.005 * alpha.value;
-        const fx = dx / dist * force;
-        const fy = dy / dist * force;
-        if (!s.fixed) { s.vx += fx; s.vy += fy; }
-        if (!t.fixed) { t.vx -= fx; t.vy -= fy; }
-      });
-
-      // Center gravity
-      nodes.forEach(n => {
-        if (n.fixed) return;
-        n.vx += (450 - n.x) * 0.0005 * alpha.value;
-        n.vy += (300 - n.y) * 0.0005 * alpha.value;
-        n.vx *= 0.85; n.vy *= 0.85;
-        n.x += n.vx; n.y += n.vy;
-        n.x = Math.max(n.r, Math.min(900 - n.r, n.x));
-        n.y = Math.max(n.r, Math.min(600 - n.r, n.y));
-      });
-
-      frame++;
-      if (frame % 3 === 0) setTick(t => t + 1);
-      requestAnimationFrame(simulate);
-    };
-    simulate();
-    return () => { running = false; };
-  }, [initNodes, edges]);
-
-  const nodes = nodesRef.current;
-
-  // ── Drag handlers ──
-  const handleMouseDown = useCallback((id: string) => setDragNode(id), []);
-  const handleMouseMove = useCallback((e: React.MouseEvent) => {
-    if (!dragNode || !svgRef.current) return;
-    const rect = svgRef.current.getBoundingClientRect();
-    const x = ((e.clientX - rect.left) / rect.width) * 900;
-    const y = ((e.clientY - rect.top) / rect.height) * 600;
-    const node = nodesRef.current.find(n => n.id === dragNode);
-    if (node) { node.x = x; node.y = y; node.vx = 0; node.vy = 0; setTick(t => t + 1); }
-  }, [dragNode]);
-  const handleMouseUp = useCallback(() => setDragNode(null), []);
-
-  if (invLoading || campLoading) return <div className="p-8"><Skeleton className="h-[600px]" /></div>;
+  const rootX = 500, rootY = 35;
+  const campSpacing = Math.min(140, 900 / Math.max(campaigns.length, 1));
+  const campStartX = rootX - ((campaigns.length - 1) * campSpacing) / 2;
+  const campY = 130;
 
   return (
-    <div className="p-4 md:p-6 max-w-[1400px] mx-auto space-y-4">
-      {/* Header */}
+    <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <p className="text-[10px] font-mono text-muted-foreground uppercase tracking-widest">Fraud Network Summary</p>
-          <h1 className="text-xl font-bold font-mono uppercase tracking-tight neon-text">Fraud Network Map</h1>
-          <p className="text-xs text-muted-foreground">Interactive visualization of APK fraud infrastructure and campaign clusters.</p>
+          <h1 className="text-2xl font-bold font-mono uppercase tracking-tight flex items-center gap-2"><Network className="h-6 w-6 text-primary" /> Fraud Decision Tree</h1>
+          <p className="text-muted-foreground text-sm mt-1">Interactive ML decision tree — click campaigns to expand, click nodes for details.</p>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" onClick={() => setExpandedCamps(new Set(campaigns.map(c => c.id)))} className="text-xs">Expand All</Button>
+          <Button variant="outline" size="sm" onClick={() => setExpandedCamps(new Set())} className="text-xs">Collapse All</Button>
         </div>
       </div>
 
-      {/* Stats bar */}
-      <div className="flex gap-4">
-        {[
-          { label: "Total Samples", value: stats.total, color: "#3b82f6" },
-          { label: "Malicious", value: stats.malicious, color: "#ef4444" },
-          { label: "Campaigns", value: stats.campaigns, color: "#f59e0b" },
-          { label: "Connections", value: stats.connections, color: "#22c55e" },
-        ].map(s => (
-          <div key={s.label} className="text-center">
-            <div className="text-2xl font-bold font-mono" style={{ color: s.color }}>{s.value}</div>
-            <div className="text-[9px] text-muted-foreground uppercase tracking-wider">{s.label}</div>
-          </div>
-        ))}
+      <div className="flex gap-4 text-sm font-mono">
+        <span>Samples: <strong className="text-blue-400">{stats.total}</strong></span>
+        <span>Malicious: <strong className="text-red-400">{stats.malicious}</strong></span>
+        <span>Campaigns: <strong className="text-yellow-400">{stats.campaigns}</strong></span>
       </div>
 
-      <div className="relative">
-        {/* SVG Graph */}
-        <svg
-          ref={svgRef}
-          viewBox="0 0 900 600"
-          className="w-full rounded-xl border border-border/30"
-          style={{ background: "linear-gradient(135deg, #050a12, #0a1628, #050a12)", minHeight: 500 }}
-          onMouseMove={handleMouseMove}
-          onMouseUp={handleMouseUp}
-          onMouseLeave={handleMouseUp}
-        >
-          {/* Edges */}
-          {edges.map((e, i) => {
-            const s = nodes.find(n => n.id === e.source);
-            const t = nodes.find(n => n.id === e.target);
-            if (!s || !t) return null;
-            const isHovered = hoveredNode === e.source || hoveredNode === e.target;
-            return (
-              <line key={i} x1={s.x} y1={s.y} x2={t.x} y2={t.y}
-                stroke={e.color} strokeWidth={isHovered ? 2 : 0.8} opacity={isHovered ? 0.8 : 0.3}
-                strokeDasharray={e.color.includes("ef4444") ? "4 2" : "none"}
-                className="transition-all duration-200" />
-            );
-          })}
+      <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
+        <div className="lg:col-span-3 overflow-x-auto rounded-xl border border-border/50 bg-muted/5">
+          {/* Zoom controls */}
+          <div className="flex gap-1 p-2 border-b border-border/30">
+            <Button variant="ghost" size="sm" onClick={() => setZoom(z => Math.min(z + 0.15, 2))} className="h-7 w-7 p-0"><ZoomIn className="h-3.5 w-3.5" /></Button>
+            <Button variant="ghost" size="sm" onClick={() => setZoom(z => Math.max(z - 0.15, 0.5))} className="h-7 w-7 p-0"><ZoomOut className="h-3.5 w-3.5" /></Button>
+            <Button variant="ghost" size="sm" onClick={() => setZoom(1)} className="h-7 w-7 p-0"><Maximize2 className="h-3.5 w-3.5" /></Button>
+            <span className="text-[10px] text-muted-foreground font-mono ml-2 self-center">{Math.round(zoom * 100)}%</span>
+          </div>
 
-          {/* Nodes */}
-          {nodes.map(n => {
-            const isHov = hoveredNode === n.id;
-            const isSel = selectedNode?.id === n.id;
-            const isMalicious = n.type === "apk" && n.data?.verdict === "MALICIOUS";
-            return (
-              <g key={n.id}
-                onMouseDown={() => handleMouseDown(n.id)}
-                onMouseEnter={() => setHoveredNode(n.id)}
-                onMouseLeave={() => setHoveredNode(null)}
-                onClick={() => (n.type === "apk" || n.type === "unlinked") && n.data && setSelectedNode(n)}
-                style={{ cursor: n.data ? "pointer" : "grab" }}
-              >
-                {/* Glow for malicious */}
-                {isMalicious && <circle cx={n.x} cy={n.y} r={n.r + 6} fill={n.color} opacity="0.15">
-                  <animate attributeName="r" values={`${n.r + 3};${n.r + 10};${n.r + 3}`} dur="2s" repeatCount="indefinite" />
-                  <animate attributeName="opacity" values="0.15;0.05;0.15" dur="2s" repeatCount="indefinite" />
-                </circle>}
-                {/* Hover glow */}
-                {(isHov || isSel) && <circle cx={n.x} cy={n.y} r={n.r + 4} fill={n.color} opacity="0.2" />}
-                {/* Main circle */}
-                <circle cx={n.x} cy={n.y} r={n.r} fill={n.color}
-                  opacity={isHov || isSel ? 1 : n.type === "unlinked" ? 0.4 : 0.8}
-                  stroke={isSel ? "white" : isHov ? n.color : "none"} strokeWidth={isSel ? 2 : isHov ? 1.5 : 0}
-                  className="transition-all duration-150" />
-                {/* Label */}
-                {n.r > 10 && (
-                  <text x={n.x} y={n.y + n.r + 12} textAnchor="middle" fill={isHov ? "white" : "#94a3b8"} fontSize={n.type === "root" ? 9 : 7} fontFamily="monospace" fontWeight={n.type === "root" || n.type === "campaign" ? "bold" : "normal"}>
-                    {n.label.split("\n")[0]}
-                  </text>
-                )}
-                {n.label.includes("\n") && n.r > 10 && (
-                  <text x={n.x} y={n.y + n.r + 22} textAnchor="middle" fill="#64748b" fontSize="7" fontFamily="monospace">
-                    {n.label.split("\n")[1]}
-                  </text>
-                )}
-                {/* Risk score badge for APKs */}
-                {n.type === "apk" && n.data && isHov && (
-                  <g>
-                    <rect x={n.x + n.r + 2} y={n.y - 8} width="28" height="14" rx="3" fill="#000" fillOpacity="0.7" stroke={n.color} strokeWidth="0.5" />
-                    <text x={n.x + n.r + 16} y={n.y + 2} textAnchor="middle" fill={n.color} fontSize="8" fontFamily="monospace" fontWeight="bold">{n.data.riskScore}</text>
-                  </g>
-                )}
+          <div className="overflow-auto" style={{ maxHeight: 520 }}>
+            <svg viewBox="0 0 1000 500" style={{ width: 1000 * zoom, height: 500 * zoom, minWidth: "100%" }} className="transition-all duration-300">
+              <defs>
+                <filter id="glow"><feGaussianBlur stdDeviation="3" result="blur" /><feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
+              </defs>
+
+              {/* Root node */}
+              <g onClick={() => setSelectedNode({ type: "root" })} style={{ cursor: "pointer" }} onMouseEnter={() => setHoveredNode("root")} onMouseLeave={() => setHoveredNode(null)}>
+                <rect x={rootX - 85} y={rootY - 20} width="170" height="40" rx="20" fill="var(--color-primary, #3b82f6)" fillOpacity={hoveredNode === "root" ? 0.25 : 0.15} stroke="var(--color-primary, #3b82f6)" strokeWidth={hoveredNode === "root" ? 2.5 : 2} className="transition-all duration-200" />
+                <text x={rootX} y={rootY + 5} textAnchor="middle" fill="var(--color-primary, #3b82f6)" fontSize="11" fontWeight="bold" fontFamily="monospace">🛡️ THREAT INTELLIGENCE</text>
               </g>
-            );
-          })}
 
-          {/* Unlinked label */}
-          <text x="820" y="480" textAnchor="middle" fill="#4b5563" fontSize="9" fontFamily="monospace" fontWeight="bold">Unlinked Samples ({inv.filter(i => !i.clusterId).length})</text>
-        </svg>
+              {/* Root → Campaign lines */}
+              {campaigns.map((camp, ci) => {
+                const cx = campStartX + ci * campSpacing;
+                return <path key={`l-${camp.id}`} d={`M${rootX},${rootY + 20} C${rootX},${rootY + 50} ${cx},${campY - 50} ${cx},${campY - 24}`} stroke="var(--color-border, #334155)" strokeWidth="1.5" fill="none" opacity="0.5" className="transition-all duration-500" />;
+              })}
 
-        {/* Selected node detail panel */}
-        {selectedNode && selectedNode.data && (
-          <div className="absolute top-4 right-4 w-[260px] rounded-xl border border-border/50 bg-card/95 backdrop-blur-xl shadow-2xl p-4 space-y-3 animate-slide-up dark:border-cyan-500/20 dark:shadow-cyan-500/5">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-xs font-bold truncate max-w-[160px]">{selectedNode.data.sampleName || selectedNode.label}</span>
-              </div>
-              <button onClick={() => setSelectedNode(null)} className="w-5 h-5 rounded flex items-center justify-center hover:bg-muted"><X className="h-3 w-3" /></button>
-            </div>
-            <div className="flex gap-1.5">
-              <Badge variant="outline" className="text-[8px]">APK</Badge>
-              <Badge className="text-[8px]" style={{ backgroundColor: selectedNode.color + "20", color: selectedNode.color, borderColor: selectedNode.color + "40" }}>
-                {selectedNode.data.riskLevel || "Unknown"}
-              </Badge>
-            </div>
-            <div className="space-y-1.5 text-[10px] font-mono">
-              {selectedNode.data.id && <div className="flex justify-between"><span className="text-muted-foreground">id:</span><span>{selectedNode.data.id}</span></div>}
-              {selectedNode.data.packageName && <div className="flex justify-between"><span className="text-muted-foreground">package:</span><span className="truncate max-w-[140px]">{selectedNode.data.packageName}</span></div>}
-              {selectedNode.data.sha256 && <div className="flex justify-between"><span className="text-muted-foreground">sha256:</span><span className="truncate max-w-[140px]">{selectedNode.data.sha256?.slice(0, 20)}...</span></div>}
-              <div className="flex justify-between"><span className="text-muted-foreground">verdict:</span><span style={{ color: selectedNode.data.verdict === "MALICIOUS" ? "#ef4444" : "#22c55e" }} className="font-bold">{selectedNode.data.verdict}</span></div>
-              <div className="flex justify-between"><span className="text-muted-foreground">risk Score:</span><span className="font-bold" style={{ color: selectedNode.color }}>{selectedNode.data.riskScore}</span></div>
-              {selectedNode.data.primaryThreatType && <div className="flex justify-between"><span className="text-muted-foreground">threat:</span><span>{selectedNode.data.primaryThreatType}</span></div>}
-            </div>
-            <Button variant="outline" size="sm" className="w-full text-[10px] dark:border-cyan-500/30 dark:text-cyan-400" asChild>
-              <Link href={`/investigations/${selectedNode.data.id}`}><ExternalLink className="h-3 w-3 mr-1" /> View Full Investigation</Link>
-            </Button>
+              {/* Campaign nodes */}
+              {campaigns.map((camp, ci) => {
+                const cx = campStartX + ci * campSpacing;
+                const color = RC[camp.risk] || "#888";
+                const isExp = expandedCamps.has(camp.id);
+                const isSel = selectedNode?.type === "campaign" && selectedNode?.id === camp.id;
+                const isHov = hoveredNode === camp.id;
+                const members = camp.members.slice(0, 5);
+                const leafY = campY + 85;
+                const leafSp = Math.min(30, (campSpacing - 20) / Math.max(members.length, 1));
+                const leafStartX = cx - ((members.length - 1) * leafSp) / 2;
+
+                return (
+                  <g key={camp.id}>
+                    {/* Campaign box */}
+                    <g onClick={() => { toggleCamp(camp.id); setSelectedNode({ type: "campaign", ...camp }); }} style={{ cursor: "pointer" }} onMouseEnter={() => setHoveredNode(camp.id)} onMouseLeave={() => setHoveredNode(null)}>
+                      {/* Glow on hover */}
+                      {(isHov || isSel) && <rect x={cx - 58} y={campY - 25} width="116" height="50" rx="10" fill={color} fillOpacity="0.08" filter="url(#glow)" />}
+                      <rect x={cx - 55} y={campY - 22} width="110" height="44" rx="8" fill={color} fillOpacity={isSel ? 0.3 : isHov ? 0.2 : 0.12} stroke={isSel ? "white" : color} strokeWidth={isSel ? 2.5 : isHov ? 2 : 1.5} className="transition-all duration-200" />
+                      <text x={cx} y={campY - 3} textAnchor="middle" fill={color} fontSize="9" fontWeight="bold" fontFamily="monospace">{camp.id}</text>
+                      <text x={cx} y={campY + 12} textAnchor="middle" fill="var(--color-muted-foreground, #94a3b8)" fontSize="8" fontFamily="monospace">{camp.members.length} APKs {isExp ? "▼" : "▶"}</text>
+                    </g>
+
+                    {/* Expanded: lines + leaf nodes */}
+                    {isExp && members.map((apk, ai) => {
+                      const lx = leafStartX + ai * leafSp;
+                      const lColor = RC[apk.risk] || "#888";
+                      const isApkSel = selectedNode?.type === "apk" && selectedNode?.id === apk.id;
+                      const isApkHov = hoveredNode === `apk-${apk.id}`;
+                      return (
+                        <g key={apk.id}>
+                          {/* Connector line */}
+                          <path d={`M${cx},${campY + 22} C${cx},${campY + 45} ${lx},${leafY - 30} ${lx},${leafY - 14}`} stroke={lColor} strokeWidth="1" fill="none" opacity="0.4" className="transition-all duration-500" />
+                          {/* APK circle */}
+                          <g onClick={() => setSelectedNode({ type: "apk", ...apk })} style={{ cursor: "pointer" }} onMouseEnter={() => setHoveredNode(`apk-${apk.id}`)} onMouseLeave={() => setHoveredNode(null)}>
+                            {(isApkHov || isApkSel) && <circle cx={lx} cy={leafY} r="17" fill={lColor} fillOpacity="0.15" filter="url(#glow)" />}
+                            <circle cx={lx} cy={leafY} r={isApkSel ? 14 : isApkHov ? 13 : 11} fill={lColor} fillOpacity={isApkSel ? 0.95 : 0.7} stroke={isApkSel ? "white" : "none"} strokeWidth={isApkSel ? 2 : 0} className="transition-all duration-200" />
+                            <text x={lx} y={leafY + 4} textAnchor="middle" fill="white" fontSize="8" fontWeight="bold" fontFamily="monospace">{apk.score}</text>
+                            <text x={lx} y={leafY + 26} textAnchor="middle" fill={lColor} fontSize="7" fontFamily="monospace" opacity="0.7">{apk.verdict === "MALICIOUS" ? "MAL" : apk.verdict === "SUSPICIOUS" ? "SUS" : "CLN"}</text>
+                          </g>
+                        </g>
+                      );
+                    })}
+                    {isExp && camp.members.length > 5 && (
+                      <text x={cx} y={leafY + 45} textAnchor="middle" fill="var(--color-muted-foreground)" fontSize="8" fontFamily="monospace">+{camp.members.length - 5} more</text>
+                    )}
+                  </g>
+                );
+              })}
+
+              {/* Legend */}
+              <g transform="translate(20, 470)">
+                {[{ l: "Critical", c: "#ef4444" }, { l: "High", c: "#f97316" }, { l: "Medium", c: "#eab308" }, { l: "Low", c: "#22c55e" }].map((item, i) => (
+                  <g key={item.l} transform={`translate(${i * 90}, 0)`}><circle cx="5" cy="5" r="4" fill={item.c} opacity="0.7" /><text x="14" y="9" fill="var(--color-muted-foreground)" fontSize="8" fontFamily="monospace">{item.l}</text></g>
+                ))}
+                <text x="400" y="9" fill="var(--color-muted-foreground)" fontSize="8" fontFamily="monospace">Click campaign to expand • Click node for details</text>
+              </g>
+            </svg>
           </div>
-        )}
-      </div>
 
-      {/* Legend */}
-      <div className="flex flex-wrap gap-4 text-[10px] font-mono text-muted-foreground">
-        {[{ l: "Root", c: COLORS.root }, { l: "Domain", c: COLORS.domain }, { l: "IP", c: COLORS.ip }, { l: "Campaign", c: COLORS.campaign }, { l: "Malicious APK", c: COLORS.apk }, { l: "Unlinked", c: COLORS.unlinked }].map(i => (
-          <div key={i.l} className="flex items-center gap-1.5"><div className="w-3 h-3 rounded-full" style={{ backgroundColor: i.c }} />{i.l}</div>
-        ))}
+          {/* Tree Conclusion */}
+          <div className="p-4 border-t border-border/30 bg-muted/10">
+            <div className="flex items-start gap-3">
+              <div className="w-8 h-8 rounded-full bg-primary/15 border border-primary/30 flex items-center justify-center shrink-0 mt-0.5">
+                <ShieldAlert className="h-4 w-4 text-primary" />
+              </div>
+              <div className="space-y-2 flex-1">
+                <h3 className="font-mono text-sm font-bold uppercase">Decision Tree Conclusion</h3>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                  <div className="p-2 rounded-lg bg-red-500/10 border border-red-500/20">
+                    <div className="text-lg font-bold font-mono text-red-400">{stats.malicious}</div>
+                    <div className="text-[9px] text-muted-foreground uppercase">Malicious APKs</div>
+                  </div>
+                  <div className="p-2 rounded-lg bg-yellow-500/10 border border-yellow-500/20">
+                    <div className="text-lg font-bold font-mono text-yellow-400">{campaigns.length}</div>
+                    <div className="text-[9px] text-muted-foreground uppercase">Active Campaigns</div>
+                  </div>
+                  <div className="p-2 rounded-lg bg-blue-500/10 border border-blue-500/20">
+                    <div className="text-lg font-bold font-mono text-blue-400">{stats.total}</div>
+                    <div className="text-[9px] text-muted-foreground uppercase">Total Analyzed</div>
+                  </div>
+                  <div className="p-2 rounded-lg bg-green-500/10 border border-green-500/20">
+                    <div className="text-lg font-bold font-mono text-green-400">{stats.total - stats.malicious}</div>
+                    <div className="text-[9px] text-muted-foreground uppercase">Clean Samples</div>
+                  </div>
+                </div>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  The ML ensemble (RandomForest + GradientBoosting) identified <strong className="text-red-400">{stats.malicious}</strong> malicious samples across <strong className="text-yellow-400">{campaigns.length}</strong> campaign clusters.
+                  {campaigns.length > 0 && <> The largest cluster <strong className="text-foreground">{campaigns[0]?.id}</strong> contains {campaigns[0]?.members.length} linked APKs with {campaigns[0]?.risk} risk level. </>}
+                  Recommended action: prioritize Critical and High risk campaigns for immediate investigation and domain takedown.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Inspector */}
+        <div>
+          <Card className="sticky top-6">
+            <CardHeader className="pb-3"><CardTitle className="text-sm font-mono uppercase flex items-center gap-2"><Eye className="h-4 w-4" /> {selectedNode ? "Node Details" : "Select a Node"}</CardTitle></CardHeader>
+            <CardContent>
+              {selectedNode?.type === "campaign" ? (
+                <div className="space-y-3 animate-slide-up">
+                  <div className="flex items-center gap-2"><div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ backgroundColor: RC[selectedNode.risk] + "20", border: `2px solid ${RC[selectedNode.risk]}` }}><Users className="h-4 w-4" style={{ color: RC[selectedNode.risk] }} /></div><div><p className="font-mono font-bold text-sm">{selectedNode.id}</p><Badge style={{ backgroundColor: RC[selectedNode.risk] + "20", color: RC[selectedNode.risk] }} className="text-[9px]">{selectedNode.risk}</Badge></div></div>
+                  <div className="space-y-1.5 pt-2 border-t border-border/30 text-sm">
+                    <div className="flex justify-between"><span className="text-muted-foreground text-xs">Samples</span><span className="font-mono font-bold">{selectedNode.members.length}</span></div>
+                    <div className="flex justify-between"><span className="text-muted-foreground text-xs">Threats</span><span className="font-mono text-xs text-right max-w-[120px] truncate">{selectedNode.threats.join(", ")}</span></div>
+                    <div className="flex justify-between"><span className="text-muted-foreground text-xs">Malicious</span><span className="font-mono font-bold text-red-400">{selectedNode.members.filter((m: any) => m.verdict === "MALICIOUS").length}</span></div>
+                  </div>
+                </div>
+              ) : selectedNode?.type === "apk" ? (
+                <div className="space-y-3 animate-slide-up">
+                  <div className="flex items-center gap-2"><div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ backgroundColor: RC[selectedNode.risk] + "20", border: `2px solid ${RC[selectedNode.risk]}` }}><FileCode2 className="h-4 w-4" style={{ color: RC[selectedNode.risk] }} /></div><div className="min-w-0"><p className="font-mono font-bold text-xs truncate">{selectedNode.name}</p><Badge variant="outline" className={`text-[8px] ${selectedNode.verdict === "MALICIOUS" ? "border-red-500/40 text-red-400" : "border-green-500/40 text-green-400"}`}>{selectedNode.verdict}</Badge></div></div>
+                  <div className="space-y-1.5 pt-2 border-t border-border/30 text-sm">
+                    <div className="flex justify-between"><span className="text-muted-foreground text-xs">Risk</span><span className="font-mono font-bold" style={{ color: RC[selectedNode.risk] }}>{selectedNode.score}/100</span></div>
+                    <div className="flex justify-between"><span className="text-muted-foreground text-xs">Threat</span><span className="font-mono text-xs">{selectedNode.threat}</span></div>
+                    <div className="flex justify-between"><span className="text-muted-foreground text-xs">SHA256</span><span className="font-mono text-[10px]">{selectedNode.sha}</span></div>
+                  </div>
+                  <div className="w-full h-2 rounded-full bg-muted overflow-hidden"><div className="h-full rounded-full" style={{ width: `${selectedNode.score}%`, backgroundColor: RC[selectedNode.risk] }} /></div>
+                  <Button variant="outline" size="sm" className="w-full" asChild><Link href={`/investigations/${selectedNode.id}`}><ExternalLink className="h-3 w-3 mr-2" /> Full Report</Link></Button>
+                </div>
+              ) : selectedNode?.type === "root" ? (
+                <div className="space-y-2 animate-slide-up">
+                  <div className="flex items-center gap-2"><ShieldAlert className="h-5 w-5 text-primary" /><span className="font-mono font-bold">Root Node</span></div>
+                  <div className="text-xs text-muted-foreground">This is the threat intelligence root. All campaign clusters branch from here.</div>
+                  <div className="space-y-1 pt-2 border-t border-border/30">
+                    <div className="flex justify-between text-sm"><span className="text-muted-foreground text-xs">Total Samples</span><span className="font-mono font-bold">{stats.total}</span></div>
+                    <div className="flex justify-between text-sm"><span className="text-muted-foreground text-xs">Campaigns</span><span className="font-mono font-bold">{stats.campaigns}</span></div>
+                  </div>
+                </div>
+              ) : (
+                <div className="text-center py-10 text-muted-foreground"><Network className="h-10 w-10 mx-auto mb-3 opacity-20" /><p className="text-sm">Click any node in the tree</p></div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
       </div>
     </div>
   );
