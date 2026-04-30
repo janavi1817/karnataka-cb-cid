@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
-import { MessageCircle, X, Send, Bot, User, ShieldAlert } from "lucide-react";
+import { MessageCircle, X, Send, Bot, User, ShieldAlert, Mic, MicOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 interface Message {
@@ -135,6 +135,7 @@ export function IntelligenceAgent() {
   ]);
   const [input, setInput] = useState("");
   const [context, setContext] = useState<any>({});
+  const [isListening, setIsListening] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   // Fetch ALL context data for real answers

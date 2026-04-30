@@ -19,9 +19,7 @@ export function AppSidebar() {
       <SidebarHeader className="p-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-full bg-primary/10 border border-primary/30 flex items-center justify-center dark:animate-pulse-glow">
-              <ShieldAlert className="h-4 w-4 text-primary" />
-            </div>
+            <img src="/rakshak-logo.svg" alt="RAKSHAK" className="w-8 h-8" />
             <div>
               <div className="font-mono text-sm font-bold uppercase tracking-wider text-primary neon-text">RAKSHAK</div>
               <div className="text-[10px] text-muted-foreground">CB/CID Intelligence</div>
