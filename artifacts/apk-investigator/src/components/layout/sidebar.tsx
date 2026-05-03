@@ -1,6 +1,6 @@
 import React from "react";
 import { Link, useLocation } from "wouter";
-import { LayoutDashboard, Search, Network, Upload, ShieldAlert, LogOut, Sun, Moon } from "lucide-react";
+import { LayoutDashboard, Search, Network, Upload, ShieldAlert, LogOut, Sun, Moon, FileBarChart, Settings } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { useTheme } from "@/lib/theme-context";
 import {
@@ -15,36 +15,23 @@ export function AppSidebar() {
   const { theme, toggleTheme } = useTheme();
 
   return (
-    <Sidebar className="border-r border-border bg-sidebar text-sidebar-foreground dark:border-r-cyan-500/10">
-      <SidebarHeader className="p-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <img src="/rakshak-logo.svg" alt="RAKSHAK" className="w-8 h-8" />
-            <div>
-              <div className="font-mono text-sm font-bold uppercase tracking-wider text-primary neon-text">RAKSHAK</div>
-              <div className="text-[10px] text-muted-foreground">CB/CID Intelligence</div>
-            </div>
+    <Sidebar className="border-r border-border bg-sidebar text-sidebar-foreground">
+      <SidebarHeader className="p-4 pb-3">
+        <div className="flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-lg bg-primary flex items-center justify-center shadow-sm">
+            <ShieldAlert className="h-5 w-5 text-primary-foreground" />
           </div>
-          {/* Theme toggle */}
-          <button
-            onClick={toggleTheme}
-            className="w-8 h-8 rounded-lg flex items-center justify-center bg-muted/50 hover:bg-muted border border-border/50 transition-all hover:scale-105"
-            title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-          >
-            {theme === "dark" ? <Sun className="h-4 w-4 text-yellow-400" /> : <Moon className="h-4 w-4 text-blue-600" />}
-          </button>
+          <div>
+            <div className="text-sm font-bold tracking-tight text-foreground">RAKSHAK</div>
+            <div className="text-[10px] text-muted-foreground leading-tight">CB/CID Intelligence</div>
+          </div>
         </div>
-        {officer && (
-          <div className="mt-3 p-2 rounded bg-muted/30 border border-border/50">
-            <p className="text-xs font-medium truncate">{officer.name}</p>
-            <p className="text-[10px] text-muted-foreground">{officer.rank} • {officer.district}</p>
-          </div>
-        )}
       </SidebarHeader>
+
       <SidebarContent>
         <SidebarGroup>
-          <SidebarGroupLabel className="text-xs font-semibold text-muted-foreground uppercase tracking-widest">
-            Intelligence
+          <SidebarGroupLabel className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-3">
+            Main
           </SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
@@ -73,17 +60,56 @@ export function AppSidebar() {
                   <Link href="/campaigns"><ShieldAlert className="h-4 w-4" /><span>Campaigns</span></Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={location === "/reports"}>
+                  <Link href="/reports"><FileBarChart className="h-4 w-4" /><span>Reports</span></Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={location === "/settings"}>
+                  <Link href="/settings"><Settings className="h-4 w-4" /><span>Settings</span></Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
-      <SidebarFooter className="p-4">
-        <button
-          onClick={logout}
-          className="flex items-center gap-2 text-xs text-muted-foreground hover:text-destructive transition-colors w-full p-2 rounded hover:bg-destructive/10"
-        >
-          <LogOut className="h-3 w-3" /> Logout
-        </button>
+
+      <SidebarFooter className="p-4 space-y-3">
+        {/* Officer profile */}
+        {officer && (
+          <div className="p-3 rounded-lg bg-muted/50 border border-border">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
+                <span className="text-[10px] font-bold text-primary">
+                  {officer.name.split(" ").map(n => n[0]).join("").slice(0, 2)}
+                </span>
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-xs font-medium truncate">{officer.name}</p>
+                <p className="text-[10px] text-muted-foreground truncate">{officer.rank} • {officer.district}</p>
+              </div>
+              <div className="w-2 h-2 rounded-full bg-green-500 shrink-0" title="Online" />
+            </div>
+          </div>
+        )}
+
+        <div className="flex items-center justify-between">
+          <button
+            onClick={toggleTheme}
+            className="flex items-center gap-1.5 text-[10px] text-muted-foreground hover:text-foreground transition-colors px-2 py-1.5 rounded-md hover:bg-muted"
+            title={theme === "dark" ? "Light mode" : "Dark mode"}
+          >
+            {theme === "dark" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+            <span>{theme === "dark" ? "Light" : "Dark"}</span>
+          </button>
+          <button
+            onClick={logout}
+            className="flex items-center gap-1.5 text-[10px] text-muted-foreground hover:text-destructive transition-colors px-2 py-1.5 rounded-md hover:bg-destructive/10"
+          >
+            <LogOut className="h-3.5 w-3.5" /> Logout
+          </button>
+        </div>
       </SidebarFooter>
     </Sidebar>
   );

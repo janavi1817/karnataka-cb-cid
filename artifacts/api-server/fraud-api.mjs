@@ -674,6 +674,135 @@ app.get("/api/ml/clusters", async (_req, res) => { const d = await mlGet("/ml/cl
 app.get("/api/ml/explainability", async (_req, res) => { const d = await mlGet("/ml/explainability"); d ? res.json(d) : res.status(503).json({ error: "ML offline" }); });
 app.post("/api/ml/predict", async (req, res) => { const d = await mlPredict(req.body); d ? res.json(d) : res.status(503).json({ error: "ML offline" }); });
 
+// ── Login Security proxy endpoints ──────────────────────────────────────────
+
+app.post("/api/login/evaluate", async (req, res) => {
+  try {
+    const resp = await fetch(`${ML_URL}/ml/login/evaluate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(req.body),
+    });
+    if (!resp.ok) {
+      // ML offline — run local fallback evaluation
+      return res.json(localLoginEvaluate(req.body));
+    }
+    const data = await resp.json();
+    res.json(data);
+  } catch {
+    // ML offline — run local fallback
+    res.json(localLoginEvaluate(req.body));
+  }
+});
+
+app.get("/api/login/history/:officerId", async (req, res) => {
+  const d = await mlGet(`/ml/login/history/${req.params.officerId}`);
+  res.json(d || []);
+});
+
+app.get("/api/login/devices/:officerId", async (req, res) => {
+  const d = await mlGet(`/ml/login/devices/${req.params.officerId}`);
+  res.json(d || []);
+});
+
+app.get("/api/login/summary/:officerId", async (req, res) => {
+  const d = await mlGet(`/ml/login/summary/${req.params.officerId}`);
+  res.json(d || { total_logins: 0, last_24h_attempts: 0, last_24h_failures: 0, last_7d_suspicious: 0, known_devices: 0, known_locations: 0 });
+});
+
+// ── Local fallback login evaluation (when ML server is offline) ─────────────
+
+const _localLoginHistory = new Map();   // officerId → [{ts, ip, city, country, fp, success, flags}]
+const _localKnownDevices = new Map();   // officerId → Map<fp, lastSeen>
+const _localKnownLocations = new Map(); // officerId → Set<city>
+
+function localLoginEvaluate(body) {
+  const {
+    officer_id, ip_address = "0.0.0.0", city = "Unknown", country = "India",
+    user_agent = "", screen_resolution = "", platform = "", language = "",
+    timezone = "", hardware_concurrency = "", login_success = true,
+  } = body;
+
+  const now = Date.now();
+
+  // Device fingerprint (simple hash)
+  const fpRaw = [user_agent, screen_resolution, platform, language, timezone, hardware_concurrency].join("|");
+  let fp = 0; for (let i = 0; i < fpRaw.length; i++) { fp = ((fp << 5) - fp + fpRaw.charCodeAt(i)) | 0; }
+  fp = Math.abs(fp).toString(16).padStart(12, "0");
+
+  // Device label
+  const ua = user_agent.toLowerCase();
+  const browser = ua.includes("edg/") ? "Edge" : ua.includes("chrome/") ? "Chrome" : ua.includes("firefox/") ? "Firefox" : ua.includes("safari/") ? "Safari" : "Unknown";
+  const os = ua.includes("windows") ? "Windows" : ua.includes("mac") ? "macOS" : ua.includes("linux") ? "Linux" : ua.includes("android") ? "Android" : ua.includes("iphone") ? "iOS" : "Unknown";
+  const deviceLabel = `${browser} / ${os}`;
+
+  // Init stores
+  if (!_localLoginHistory.has(officer_id)) _localLoginHistory.set(officer_id, []);
+  if (!_localKnownDevices.has(officer_id)) _localKnownDevices.set(officer_id, new Map());
+  if (!_localKnownLocations.has(officer_id)) _localKnownLocations.set(officer_id, new Set());
+
+  const history = _localLoginHistory.get(officer_id);
+  const devices = _localKnownDevices.get(officer_id);
+  const locations = _localKnownLocations.get(officer_id);
+
+  const flags = [];
+  const details = {};
+
+  // Flag 1: Location change
+  if (locations.size > 0 && city && !locations.has(city)) {
+    flags.push("location_change");
+    details.location = { reason: "city_change", current_city: city, known_cities: [...locations], message: `Login from new city: ${city}` };
+  } else {
+    details.location = { reason: locations.size === 0 ? "first_login" : "location_known", message: locations.size === 0 ? "First login — no history" : `Location ${city} is recognized` };
+  }
+
+  // Flag 2: Failed attempts (last 5 min)
+  const windowMs = 5 * 60 * 1000;
+  const recentFails = history.filter(h => !h.success && (now - h.ts) < windowMs);
+  if (recentFails.length >= 3) {
+    flags.push("failed_attempts");
+    details.failed_attempts = { failed_count: recentFails.length, threshold: 3, window_seconds: 300, triggered: true, message: `${recentFails.length} failed attempts in last 5 min` };
+  } else {
+    details.failed_attempts = { failed_count: recentFails.length, threshold: 3, window_seconds: 300, triggered: false, message: `${recentFails.length} failed attempts in last 5 min (threshold: 3)` };
+  }
+
+  // Flag 3: New device
+  if (!devices.has(fp)) {
+    flags.push("new_device");
+    details.device = { is_new: true, device_label: deviceLabel, fingerprint_short: fp.slice(0, 12) + "…", known_device_count: devices.size, message: `New device detected: ${deviceLabel}` };
+  } else {
+    const age = (now - devices.get(fp)) / 86400000;
+    details.device = { is_new: false, device_label: deviceLabel, last_seen_days_ago: Math.round(age * 10) / 10, message: `Known device: ${deviceLabel}` };
+  }
+
+  // Record attempt
+  history.push({ ts: now, ip: ip_address, city, country, fp, success: login_success, flags });
+  if (history.length > 200) history.splice(0, history.length - 200);
+
+  // Update known data on success
+  if (login_success) {
+    locations.add(city);
+    devices.set(fp, now);
+  }
+
+  const isSuspicious = flags.length >= 2;
+  let risk = 0;
+  if (flags.includes("location_change")) risk += 35;
+  if (flags.includes("failed_attempts")) risk += 30;
+  if (flags.includes("new_device")) risk += 25;
+  risk = Math.min(risk, 100);
+
+  return {
+    is_suspicious: isSuspicious,
+    flags_triggered: flags,
+    flag_count: flags.length,
+    warning_message: isSuspicious ? "⚠ Suspicious login detected from new device" : null,
+    risk_score: risk,
+    action: flags.length >= 3 ? "challenge" : flags.length >= 2 ? "warn" : "allow",
+    details,
+  };
+}
+
 // ── Start ───────────────────────────────────────────────────────────────────
 
 const PORT = process.env.PORT || 8080;

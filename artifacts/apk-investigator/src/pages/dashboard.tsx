@@ -1,20 +1,19 @@
 import React, { useState, useEffect } from "react";
 import { Link } from "wouter";
-import { useGetDashboardStats, getGetDashboardStatsQueryKey, useGetRiskDistribution, getGetRiskDistributionQueryKey, useGetRecentInvestigations, getGetRecentInvestigationsQueryKey, useGetTopIocs, getGetTopIocsQueryKey, useGetTopBehaviors, getGetTopBehaviorsQueryKey } from "@workspace/api-client-react";
+import { useGetDashboardStats, getGetDashboardStatsQueryKey, useGetRiskDistribution, getGetRiskDistributionQueryKey, useGetRecentInvestigations, getGetRecentInvestigationsQueryKey } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend, BarChart, Bar, XAxis, YAxis, CartesianGrid, AreaChart, Area } from "recharts";
-import { Activity, AlertTriangle, ShieldAlert, Target, Network, BugPlay, Upload, MapPin, TrendingUp, Zap } from "lucide-react";
+import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend, AreaChart, Area, XAxis, YAxis, CartesianGrid } from "recharts";
+import { Activity, AlertTriangle, ShieldAlert, Target, Network, MapPin, TrendingUp, Zap, Brain, ArrowUpRight, ArrowDownRight, Clock } from "lucide-react";
 import { RiskBadge } from "@/components/ui/risk-badge";
 import { Button } from "@/components/ui/button";
 import { formatDistanceToNow } from "date-fns";
 import { useAuth } from "@/lib/auth-context";
-import { getDashboardStatsFromDataset, getRiskDistributionFromDataset, getRecentInvestigationsFromDataset, getTopIocsFromDataset, getTopBehaviorsFromDataset } from "@/lib/fraud-data";
+import { getDashboardStatsFromDataset, getRiskDistributionFromDataset, getRecentInvestigationsFromDataset } from "@/lib/fraud-data";
 
-const RISK_COLORS = { Critical: "#ef4444", High: "#f97316", Medium: "#eab308", Low: "#22c55e" };
+const RISK_COLORS: Record<string, string> = { Critical: "#dc2626", High: "#ea580c", Medium: "#ca8a04", Low: "#16a34a" };
 
-// Animated counter hook
-function useAnimatedCount(target: number, duration = 1200) {
+function useAnimatedCount(target: number, duration = 1000) {
   const [count, setCount] = useState(0);
   useEffect(() => {
     if (target === 0) return;
@@ -31,187 +30,141 @@ function useAnimatedCount(target: number, duration = 1200) {
 }
 
 const WEEKLY_TREND = [
-  { day: "Mon", count: 12, prev: 8 }, { day: "Tue", count: 19, prev: 14 }, { day: "Wed", count: 8, prev: 11 },
-  { day: "Thu", count: 24, prev: 18 }, { day: "Fri", count: 15, prev: 12 }, { day: "Sat", count: 21, prev: 16 }, { day: "Sun", count: 11, prev: 9 },
+  { day: "Mon", scanned: 42, highRisk: 8 }, { day: "Tue", scanned: 56, highRisk: 14 },
+  { day: "Wed", scanned: 38, highRisk: 6 }, { day: "Thu", scanned: 64, highRisk: 18 },
+  { day: "Fri", scanned: 51, highRisk: 12 }, { day: "Sat", scanned: 47, highRisk: 15 },
+  { day: "Sun", scanned: 33, highRisk: 7 },
 ];
 
-const THREAT_RADAR = [
-  { type: "Banking Trojan", score: 85 }, { type: "SMS Stealer", score: 72 },
-  { type: "Credential Theft", score: 65 }, { type: "Crypto Drainer", score: 45 },
-  { type: "POS Malware", score: 38 }, { type: "Spyware", score: 55 },
+const CAMPAIGN_DATA = [
+  { id: "CAMP-001", name: "Banking Trojan Ring", apks: 47, domain: "update-secure-bank.com", status: "Active" },
+  { id: "CAMP-002", name: "SMS Interceptor Network", apks: 31, domain: "sms-verify-api.net", status: "Active" },
+  { id: "CAMP-003", name: "Crypto Drainer Cluster", apks: 18, domain: "wallet-sync.xyz", status: "Inactive" },
+  { id: "CAMP-004", name: "Credential Harvester", apks: 24, domain: "login-verify.tk", status: "Active" },
 ];
 
-const DISTRICT_DATA = [
-  { name: "Bengaluru Urban", cases: 47, color: "#ef4444", x: 165, y: 215 },
-  { name: "Bengaluru Rural", cases: 14, color: "#f97316", x: 145, y: 200 },
-  { name: "Mysuru", cases: 23, color: "#f97316", x: 130, y: 255 },
-  { name: "Mangaluru", cases: 18, color: "#eab308", x: 65, y: 270 },
-  { name: "Hubli-Dharwad", cases: 15, color: "#f97316", x: 105, y: 145 },
-  { name: "Belagavi", cases: 12, color: "#eab308", x: 65, y: 110 },
-  { name: "Kalaburagi", cases: 6, color: "#22c55e", x: 230, y: 95 },
-  { name: "Ballari", cases: 9, color: "#22c55e", x: 175, y: 130 },
-  { name: "Davangere", cases: 11, color: "#eab308", x: 140, y: 165 },
-  { name: "Shivamogga", cases: 8, color: "#22c55e", x: 110, y: 190 },
-  { name: "Tumakuru", cases: 10, color: "#eab308", x: 150, y: 195 },
-  { name: "Raichur", cases: 5, color: "#22c55e", x: 205, y: 120 },
-  { name: "Hassan", cases: 7, color: "#22c55e", x: 110, y: 225 },
-  { name: "Udupi", cases: 4, color: "#22c55e", x: 70, y: 230 },
-  { name: "Chitradurga", cases: 6, color: "#22c55e", x: 150, y: 160 },
-];
-
-// Karnataka map — outline with positioned district hotspots
-// Using a proper Karnataka state boundary path traced from actual map data
-
-function KarnatakaMap({ districts }: { districts: typeof DISTRICT_DATA }) {
-  const [selected, setSelected] = React.useState<string | null>(null);
-  const totalCases = districts.reduce((s, d) => s + d.cases, 0);
-  const sorted = [...districts].sort((a, b) => b.cases - a.cases);
-  const selectedD = districts.find(x => x.name === selected);
-
-  // Positions shifted more right and bottom
-  const hotspots: { name: string; top: number; left: number }[] = [
-    { name: "Belagavi", top: 23, left: 28 },
-    { name: "Hubli-Dharwad", top: 34, left: 34 },
-    { name: "Kalaburagi", top: 13, left: 64 },
-    { name: "Raichur", top: 22, left: 60 },
-    { name: "Ballari", top: 35, left: 60 },
-    { name: "Davangere", top: 49, left: 42 },
-    { name: "Shivamogga", top: 55, left: 30 },
-    { name: "Chitradurga", top: 51, left: 54 },
-    { name: "Udupi", top: 64, left: 24 },
-    { name: "Tumakuru", top: 65, left: 58 },
-    { name: "Hassan", top: 76, left: 46 },
-    { name: "Mangaluru", top: 70, left: 20 },
-    { name: "Bengaluru Rural", top: 70, left: 70 },
-    { name: "Bengaluru Urban", top: 74, left: 68 },
-    { name: "Mysuru", top: 90, left: 54 },
-  ];
-
-  return (
-    <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
-      {/* Map with hotspots */}
-      <div className="lg:col-span-3 relative rounded-xl overflow-hidden border border-border/50">
-        <img src="/karnataka-cyber-map.jpeg" alt="Karnataka" className="w-full h-auto" />
-        {/* Hotspot overlay */}
-        {hotspots.map((hs) => {
-          const d = districts.find(x => x.name === hs.name);
-          if (!d) return null;
-          const size = Math.max(18, Math.min(d.cases * 0.8, 44));
-          const isSel = selected === d.name;
-          const color = d.cases > 30 ? "#ef4444" : d.cases > 15 ? "#f97316" : d.cases > 8 ? "#eab308" : "#22c55e";
-          return (
-            <div key={d.name} onClick={() => setSelected(isSel ? null : d.name)}
-              className="absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer z-10"
-              style={{ top: `${hs.top}%`, left: `${hs.left}%` }}>
-              {d.cases > 20 && <div className="absolute rounded-full animate-ping" style={{ width: size + 14, height: size + 14, top: -7, left: -7, backgroundColor: color, opacity: 0.12 }} />}
-              <div className="rounded-full flex items-center justify-center font-mono font-bold text-white shadow-lg"
-                style={{ width: size, height: size, backgroundColor: color, fontSize: size > 26 ? 11 : 8,
-                  border: isSel ? '2px solid white' : '1px solid rgba(255,255,255,0.4)',
-                  boxShadow: `0 0 ${isSel ? 15 : 6}px ${color}60` }}>
-                {d.cases}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Stats panel */}
-      <div className="lg:col-span-2 space-y-4">
-        {selectedD ? (
-          <div className="animate-slide-up p-4 rounded-xl bg-muted/20 border border-border/50 space-y-3">
-            <div className="flex items-center gap-3">
-              <div className="w-5 h-5 rounded-full animate-pulse" style={{ backgroundColor: selectedD.color }} />
-              <span className="font-mono text-base font-bold">{selectedD.name}</span>
-              <span className="ml-auto text-[10px] font-mono px-2 py-0.5 rounded-full border" style={{ color: selectedD.color, borderColor: selectedD.color + "40" }}>
-                {selectedD.cases > 30 ? "CRITICAL" : selectedD.cases > 15 ? "HIGH" : selectedD.cases > 8 ? "MEDIUM" : "LOW"}
-              </span>
-            </div>
-            <div className="flex items-end gap-2">
-              <span className="text-4xl font-bold font-mono" style={{ color: selectedD.color }}>{selectedD.cases}</span>
-              <span className="text-sm text-muted-foreground mb-1">cases ({((selectedD.cases / totalCases) * 100).toFixed(1)}%)</span>
-            </div>
-            <div className="w-full h-3 rounded-full bg-muted overflow-hidden">
-              <div className="h-full rounded-full transition-all duration-700" style={{ width: `${Math.min((selectedD.cases / 50) * 100, 100)}%`, backgroundColor: selectedD.color }} />
-            </div>
-          </div>
-        ) : (
-          <div className="p-4 rounded-xl bg-muted/10 border border-dashed border-border/30 text-center text-sm text-muted-foreground">Click any district dot on the map</div>
-        )}
-        <div className="rounded-xl border border-border/50 overflow-hidden">
-          <div className="px-3 py-2 bg-muted/20 border-b border-border/50"><span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground">District Rankings</span></div>
-          <div className="divide-y divide-border/30">
-            {sorted.map((d, i) => (
-              <button key={d.name} onClick={() => setSelected(d.name)} className={`flex items-center w-full px-3 py-2 text-left transition-all ${selected === d.name ? "bg-muted/30" : "hover:bg-muted/15"}`}>
-                <span className="text-[10px] text-muted-foreground w-5 font-mono">{i + 1}</span>
-                <div className="w-2.5 h-2.5 rounded-full mr-2" style={{ backgroundColor: d.color }} />
-                <span className="text-xs font-mono flex-1 truncate">{d.name}</span>
-                <div className="flex items-center gap-2">
-                  <div className="w-16 h-1.5 rounded-full bg-muted overflow-hidden"><div className="h-full rounded-full" style={{ width: `${(d.cases / 50) * 100}%`, backgroundColor: d.color }} /></div>
-                  <span className="text-xs font-mono font-bold w-6 text-right" style={{ color: d.color }}>{d.cases}</span>
-                </div>
-              </button>
-            ))}
-          </div>
-          <div className="px-3 py-2 bg-muted/10 border-t border-border/50 flex justify-between text-[10px] font-mono"><span className="text-muted-foreground">State Total</span><span className="font-bold">{totalCases}</span></div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function MLMetrics() {
-  const [metrics, setMetrics] = React.useState<any>(null);
-  React.useEffect(() => {
-    fetch("/api/ml/metrics").then(r => r.ok ? r.json() : null).then(setMetrics).catch(() => null);
-  }, []);
-  if (!metrics) return (
-    <div className="grid grid-cols-2 gap-3">
-      {[...Array(4)].map((_, i) => <Skeleton key={i} className="h-16" />)}
-    </div>
-  );
-  const items = [
-    { label: "Accuracy", value: `${(metrics.accuracy * 100).toFixed(1)}%`, color: "#22c55e" },
-    { label: "Precision", value: `${(metrics.precision * 100).toFixed(1)}%`, color: "#3b82f6" },
-    { label: "Recall", value: `${(metrics.recall * 100).toFixed(1)}%`, color: "#f97316" },
-    { label: "F1 Score", value: metrics.f1_score?.toFixed(3), color: "#a855f7" },
-    { label: "CV F1", value: `${metrics.cv_f1_mean?.toFixed(3)} ± ${metrics.cv_f1_std?.toFixed(3)}`, color: "#eab308" },
-    { label: "Clusters", value: metrics.fraud_clusters, color: "#ef4444" },
-  ];
-  return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-3 gap-2">
-        {items.map((m) => (
-          <div key={m.label} className="p-2 rounded-lg bg-muted/20 border border-border/50 text-center">
-            <div className="text-lg font-bold font-mono" style={{ color: m.color }}>{m.value}</div>
-            <div className="text-[9px] text-muted-foreground uppercase">{m.label}</div>
-          </div>
-        ))}
-      </div>
-      {metrics.confusion_matrix && (
-        <div className="text-[10px] font-mono text-muted-foreground">
-          Confusion: TP={metrics.confusion_matrix[1]?.[1]} FP={metrics.confusion_matrix[0]?.[1]} FN={metrics.confusion_matrix[1]?.[0]} TN={metrics.confusion_matrix[0]?.[0]}
-        </div>
-      )}
-      <div className="text-[9px] text-muted-foreground">
-        Model: RandomForest(200) + GradientBoosting(150) ensemble • {metrics.total_samples} samples • {metrics.fraud_count} fraud ({(metrics.fraud_rate * 100).toFixed(1)}%)
-      </div>
-    </div>
-  );
-}
-
-function StatCard({ icon: Icon, label, value, color, delay }: { icon: any; label: string; value: number; color: string; delay: number }) {
+function StatCard({ icon: Icon, label, value, trend, trendUp, color, delay }: {
+  icon: any; label: string; value: number; trend: string; trendUp: boolean; color: string; delay: number;
+}) {
   const animated = useAnimatedCount(value);
   return (
-    <Card className={`cyber-card animate-slide-up overflow-hidden relative stagger-${delay + 1}`}>
-      <div className="absolute top-0 left-0 w-1 h-full" style={{ backgroundColor: color }} />
+    <Card className={`cyber-card animate-slide-up stagger-${delay + 1}`}>
       <CardContent className="p-5">
-        <div className="flex items-center justify-between mb-3">
-          <span className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground">{label}</span>
-          <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ backgroundColor: color + "15" }}>
-            <Icon className="h-4 w-4" style={{ color }} />
+        <div className="flex items-start justify-between mb-3">
+          <div className="w-10 h-10 rounded-lg flex items-center justify-center" style={{ backgroundColor: color + "10" }}>
+            <Icon className="h-5 w-5" style={{ color }} />
+          </div>
+          <div className={`flex items-center gap-0.5 text-[11px] font-medium ${trendUp ? "text-green-600" : "text-red-500"}`}>
+            {trendUp ? <ArrowUpRight className="h-3 w-3" /> : <ArrowDownRight className="h-3 w-3" />}
+            {trend}
           </div>
         </div>
-        <div className="text-3xl font-bold font-mono animate-count" style={{ color }}>{animated}</div>
+        <div className="text-2xl font-bold animate-count">{animated.toLocaleString()}</div>
+        <p className="text-xs text-muted-foreground mt-0.5">{label}</p>
+      </CardContent>
+    </Card>
+  );
+}
+
+// District-specific fraud data for Karnataka
+const DISTRICT_FRAUD_DATA: Record<string, { cases: number; highRisk: number; campaigns: number; topThreat: string; recentActivity: string; officers: number }> = {
+  "Bengaluru Urban": { cases: 47, highRisk: 18, campaigns: 4, topThreat: "Banking Trojan", recentActivity: "3 new cases this week", officers: 12 },
+  "Bengaluru Rural": { cases: 14, highRisk: 5, campaigns: 2, topThreat: "SMS Interceptor", recentActivity: "1 new case this week", officers: 4 },
+  "Mysuru": { cases: 23, highRisk: 9, campaigns: 3, topThreat: "Credential Stealer", recentActivity: "2 new cases this week", officers: 6 },
+  "Mangaluru": { cases: 18, highRisk: 7, campaigns: 2, topThreat: "UPI Fraud", recentActivity: "1 new case this week", officers: 5 },
+  "Hubli-Dharwad": { cases: 15, highRisk: 6, campaigns: 2, topThreat: "Loan App Fraud", recentActivity: "2 new cases this week", officers: 4 },
+  "Belagavi": { cases: 12, highRisk: 4, campaigns: 1, topThreat: "Phishing Kit", recentActivity: "Stable", officers: 3 },
+  "Kalaburagi": { cases: 6, highRisk: 2, campaigns: 1, topThreat: "SMS Interceptor", recentActivity: "Stable", officers: 2 },
+  "Ballari": { cases: 9, highRisk: 3, campaigns: 1, topThreat: "Banking Trojan", recentActivity: "1 new case this week", officers: 3 },
+  "Davangere": { cases: 11, highRisk: 4, campaigns: 1, topThreat: "Credential Stealer", recentActivity: "Stable", officers: 3 },
+  "Shivamogga": { cases: 8, highRisk: 3, campaigns: 1, topThreat: "UPI Fraud", recentActivity: "Stable", officers: 2 },
+  "Tumakuru": { cases: 10, highRisk: 4, campaigns: 1, topThreat: "Loan App Fraud", recentActivity: "1 new case this week", officers: 3 },
+  "Raichur": { cases: 5, highRisk: 2, campaigns: 1, topThreat: "Phishing Kit", recentActivity: "Stable", officers: 2 },
+  "Hassan": { cases: 7, highRisk: 2, campaigns: 1, topThreat: "SMS Interceptor", recentActivity: "Stable", officers: 2 },
+  "Udupi": { cases: 4, highRisk: 1, campaigns: 1, topThreat: "UPI Fraud", recentActivity: "Stable", officers: 2 },
+  "Chitradurga": { cases: 6, highRisk: 2, campaigns: 1, topThreat: "Banking Trojan", recentActivity: "Stable", officers: 2 },
+  "Bangalore": { cases: 47, highRisk: 18, campaigns: 4, topThreat: "Banking Trojan", recentActivity: "3 new cases this week", officers: 12 },
+};
+
+function DistrictIntelligence({ district }: { district: string }) {
+  const data = DISTRICT_FRAUD_DATA[district] || { cases: 0, highRisk: 0, campaigns: 0, topThreat: "N/A", recentActivity: "No data", officers: 0 };
+  const allDistricts = Object.entries(DISTRICT_FRAUD_DATA).filter(([k]) => k !== "Bangalore").sort((a, b) => b[1].cases - a[1].cases);
+  const rank = allDistricts.findIndex(([k]) => k === district) + 1;
+
+  return (
+    <Card className="cyber-card">
+      <CardHeader className="pb-2">
+        <CardTitle className="text-sm font-semibold flex items-center gap-2">
+          <MapPin className="h-4 w-4 text-primary" /> {district} — District Intelligence
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+          <div className="p-3 rounded-lg bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 text-center">
+            <div className="text-xl font-bold text-red-700 dark:text-red-400">{data.cases}</div>
+            <div className="text-[9px] text-red-600 dark:text-red-400/70 uppercase">Total Cases</div>
+          </div>
+          <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 text-center">
+            <div className="text-xl font-bold text-amber-700 dark:text-amber-400">{data.highRisk}</div>
+            <div className="text-[9px] text-amber-600 dark:text-amber-400/70 uppercase">High Risk</div>
+          </div>
+          <div className="p-3 rounded-lg bg-blue-50 dark:bg-blue-500/10 border border-blue-200 dark:border-blue-500/20 text-center">
+            <div className="text-xl font-bold text-blue-700 dark:text-blue-400">{data.campaigns}</div>
+            <div className="text-[9px] text-blue-600 dark:text-blue-400/70 uppercase">Campaigns</div>
+          </div>
+          <div className="p-3 rounded-lg bg-green-50 dark:bg-green-500/10 border border-green-200 dark:border-green-500/20 text-center">
+            <div className="text-xl font-bold text-green-700 dark:text-green-400">{data.officers}</div>
+            <div className="text-[9px] text-green-600 dark:text-green-400/70 uppercase">Officers</div>
+          </div>
+        </div>
+        <div className="space-y-2 text-xs">
+          <div className="flex justify-between py-1.5 border-b border-border/50">
+            <span className="text-muted-foreground">Top Threat</span>
+            <span className="font-semibold">{data.topThreat}</span>
+          </div>
+          <div className="flex justify-between py-1.5 border-b border-border/50">
+            <span className="text-muted-foreground">Recent Activity</span>
+            <span className="font-medium">{data.recentActivity}</span>
+          </div>
+          <div className="flex justify-between py-1.5">
+            <span className="text-muted-foreground">State Rank</span>
+            <span className="font-semibold">{rank > 0 ? `#${rank} of ${allDistricts.length}` : "N/A"}</span>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function AIInsightBox({ district }: { district: string }) {
+  const data = DISTRICT_FRAUD_DATA[district];
+  return (
+    <Card className="cyber-card border-l-4 border-l-primary">
+      <CardContent className="p-5">
+        <div className="flex items-start gap-3">
+          <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center shrink-0 mt-0.5">
+            <Brain className="h-5 w-5 text-primary" />
+          </div>
+          <div>
+            <h3 className="text-sm font-semibold mb-1.5">AI Threat Assessment — {district}</h3>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              {data ? (
+                <>Analysis for {district} district shows {data.cases} active fraud cases with {data.highRisk} classified as high risk.
+                The primary threat vector is <strong className="text-foreground">{data.topThreat}</strong> with {data.campaigns} active campaign cluster{data.campaigns > 1 ? "s" : ""} identified.
+                {data.recentActivity !== "Stable" ? ` Recent escalation detected: ${data.recentActivity}. Recommend increased monitoring and coordination with neighboring districts.` : " Activity levels are stable. Continue standard monitoring protocols."}
+                {data.officers} officers are currently assigned to this jurisdiction.</>
+              ) : (
+                <>No specific intelligence data available for {district}. Standard monitoring protocols apply.</>
+              )}
+            </p>
+            <div className="flex gap-2 mt-3">
+              {data && data.highRisk > 10 && <span className="text-[10px] px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200 font-medium dark:bg-red-500/10 dark:text-red-400 dark:border-red-500/20">High Priority</span>}
+              {data && data.highRisk <= 10 && data.highRisk > 3 && <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-medium dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/20">Medium Priority</span>}
+              {data && data.highRisk <= 3 && <span className="text-[10px] px-2 py-0.5 rounded-full bg-green-50 text-green-700 border border-green-200 font-medium dark:bg-green-500/10 dark:text-green-400 dark:border-green-500/20">Low Priority</span>}
+              <span className="text-[10px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground border border-border font-medium">Auto-generated</span>
+            </div>
+          </div>
+        </div>
       </CardContent>
     </Card>
   );
@@ -219,109 +172,99 @@ function StatCard({ icon: Icon, label, value, color, delay }: { icon: any; label
 
 export default function Dashboard() {
   const { officer } = useAuth();
+  const district = officer?.district || "Bengaluru Urban";
   const { data: apiStats, isLoading: isStatsLoading } = useGetDashboardStats({ query: { queryKey: getGetDashboardStatsQueryKey(), retry: false } });
   const { data: apiRiskDist, isLoading: isRiskLoading } = useGetRiskDistribution({ query: { queryKey: getGetRiskDistributionQueryKey(), retry: false } });
   const { data: apiRecent, isLoading: isRecentLoading } = useGetRecentInvestigations({ query: { queryKey: getGetRecentInvestigationsQueryKey(), retry: false } });
-  const { data: apiTopIocs } = useGetTopIocs({ query: { queryKey: getGetTopIocsQueryKey(), retry: false } });
-  const { data: apiTopBehaviors } = useGetTopBehaviors({ query: { queryKey: getGetTopBehaviorsQueryKey(), retry: false } });
 
   const stats = (apiStats && typeof apiStats === "object" && "totalInvestigations" in apiStats) ? apiStats : (isStatsLoading ? null : getDashboardStatsFromDataset());
   const riskDist = Array.isArray(apiRiskDist) ? apiRiskDist : (isRiskLoading ? null : getRiskDistributionFromDataset());
   const recent = Array.isArray(apiRecent) ? apiRecent : (isRecentLoading ? null : getRecentInvestigationsFromDataset());
-  const topIocs = Array.isArray(apiTopIocs) ? apiTopIocs : getTopIocsFromDataset();
-  const topBehaviors = Array.isArray(apiTopBehaviors) ? apiTopBehaviors : getTopBehaviorsFromDataset();
 
   return (
-    <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold font-mono uppercase tracking-tight text-foreground flex items-center gap-2">
-            <ShieldAlert className="h-6 w-6 text-primary" /> RAKSHAK Dashboard
-          </h1>
-          <p className="text-muted-foreground text-sm mt-1">
-            Karnataka CB/CID Intelligence Platform {officer ? `• ${officer.district}` : ""}
-          </p>
-        </div>
-        <Button asChild>
-          <Link href="/scan"><Upload className="mr-2 h-4 w-4" /> Scan New APK</Link>
-        </Button>
-      </div>
+    <div className="p-6 max-w-[1400px] mx-auto space-y-6">
 
-      {/* Stat Cards — animated counters */}
+      {/* KPI Cards */}
       {!stats ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          {[...Array(4)].map((_, i) => <Skeleton key={i} className="h-32 w-full" />)}
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+          {[...Array(5)].map((_, i) => <Skeleton key={i} className="h-28" />)}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          <StatCard icon={ShieldAlert} label="High Risk APKs" value={stats.criticalCount} color="#ef4444" delay={0} />
-          <StatCard icon={Activity} label="Active Campaigns" value={stats.uniqueCampaigns} color="#eab308" delay={1} />
-          <StatCard icon={Target} label="Total APKs Scanned" value={stats.totalInvestigations} color="#0095ff" delay={2} />
-          <StatCard icon={Network} label="Linked Gangs" value={stats.uniqueCampaigns} color="#a855f7" delay={3} />
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+          <StatCard icon={AlertTriangle} label="High Risk APKs" value={stats.criticalCount} trend="+12% this week" trendUp={false} color="#dc2626" delay={0} />
+          <StatCard icon={ShieldAlert} label="Active Campaigns" value={stats.uniqueCampaigns} trend="+2 new" trendUp={false} color="#ea580c" delay={1} />
+          <StatCard icon={Target} label="Total APKs Scanned" value={stats.totalInvestigations} trend="+8% this week" trendUp={true} color="#2563eb" delay={2} />
+          <StatCard icon={Activity} label="Indicators Blocked" value={Math.round(stats.criticalCount * 3.2)} trend="+15% this week" trendUp={true} color="#16a34a" delay={3} />
+          <StatCard icon={Network} label="Linked Fraud Networks" value={stats.uniqueCampaigns} trend="3 active" trendUp={false} color="#9333ea" delay={4} />
         </div>
       )}
 
-      {/* Charts Row */}
+      {/* District Intelligence + AI Insight */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <DistrictIntelligence district={district} />
+        <AIInsightBox district={district} />
+      </div>
+
+      {/* Charts Row: Fraud Trend + Risk Distribution */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Weekly Trend — Area Chart */}
-        <Card className="lg:col-span-2 cyber-card animate-slide-up">
-          <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle className="text-sm font-mono uppercase flex items-center gap-2"><TrendingUp className="h-4 w-4 text-primary" /> Fraud Trend This Week</CardTitle>
-            <span className="text-xs text-muted-foreground font-mono">Live</span>
+        <Card className="lg:col-span-2 cyber-card">
+          <CardHeader className="pb-2">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                <TrendingUp className="h-4 w-4 text-primary" /> Fraud Trend
+              </CardTitle>
+              <span className="text-[10px] text-muted-foreground px-2 py-0.5 rounded bg-muted border border-border">This Week</span>
+            </div>
           </CardHeader>
           <CardContent className="h-[260px]">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={WEEKLY_TREND}>
                 <defs>
-                  <linearGradient id="colorCount" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#0095ff" stopOpacity={0.3} />
-                    <stop offset="95%" stopColor="#0095ff" stopOpacity={0} />
+                  <linearGradient id="gradScanned" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#2563eb" stopOpacity={0.15} />
+                    <stop offset="95%" stopColor="#2563eb" stopOpacity={0} />
                   </linearGradient>
-                  <linearGradient id="colorPrev" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#6366f1" stopOpacity={0.2} />
-                    <stop offset="95%" stopColor="#6366f1" stopOpacity={0} />
+                  <linearGradient id="gradHighRisk" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#dc2626" stopOpacity={0.15} />
+                    <stop offset="95%" stopColor="#dc2626" stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="hsl(220 20% 16%)" />
+                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
                 <XAxis dataKey="day" tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} />
                 <YAxis tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} />
-                <Tooltip contentStyle={{ backgroundColor: "var(--color-card, #fff)", border: "1px solid var(--color-border, #ddd)", borderRadius: "8px", fontSize: 12, color: "var(--color-foreground, #000)" }} />
-                <Area type="monotone" dataKey="prev" stroke="#6366f1" fill="url(#colorPrev)" strokeWidth={2} name="Last Week" animationDuration={1500} />
-                <Area type="monotone" dataKey="count" stroke="#0095ff" fill="url(#colorCount)" strokeWidth={2} name="This Week" animationDuration={2000} />
+                <Tooltip contentStyle={{ backgroundColor: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: "8px", fontSize: 12, color: "hsl(var(--foreground))" }} />
+                <Area type="monotone" dataKey="scanned" stroke="#2563eb" fill="url(#gradScanned)" strokeWidth={2} name="Total Scanned" />
+                <Area type="monotone" dataKey="highRisk" stroke="#dc2626" fill="url(#gradHighRisk)" strokeWidth={2} name="High-Risk APKs" />
+                <Legend wrapperStyle={{ fontSize: 11 }} />
               </AreaChart>
             </ResponsiveContainer>
           </CardContent>
         </Card>
 
-        {/* Risk Distribution — Animated Pie */}
-        <Card className="cyber-card animate-slide-up">
-          <CardHeader><CardTitle className="text-sm font-mono uppercase flex items-center gap-2"><Zap className="h-4 w-4 text-primary" /> Risk Distribution</CardTitle></CardHeader>
+        <Card className="cyber-card">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-semibold flex items-center gap-2">
+              <Zap className="h-4 w-4 text-primary" /> Risk Distribution
+            </CardTitle>
+          </CardHeader>
           <CardContent className="h-[260px]">
             {!riskDist ? <Skeleton className="w-full h-full" /> : (
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
-                  <Pie data={riskDist} cx="50%" cy="50%" innerRadius={50} outerRadius={72} paddingAngle={3} dataKey="count" nameKey="riskLevel" animationBegin={200} animationDuration={1500}
+                  <Pie data={riskDist} cx="50%" cy="45%" innerRadius={48} outerRadius={70} paddingAngle={3} dataKey="count" nameKey="riskLevel"
                     label={({ riskLevel, count, cx, cy, midAngle, outerRadius: or2 }: any) => {
                       const total = riskDist.reduce((s: number, e: any) => s + e.count, 0);
                       const pct = ((count / total) * 100).toFixed(0);
                       const RADIAN = Math.PI / 180;
-                      const x = cx + (or2 + 22) * Math.cos(-midAngle * RADIAN);
-                      const y = cy + (or2 + 22) * Math.sin(-midAngle * RADIAN);
-                      const color = RISK_COLORS[riskLevel as keyof typeof RISK_COLORS] || "#888";
-                      return <text x={x} y={y} fill={color} textAnchor={x > cx ? "start" : "end"} dominantBaseline="central" fontSize={11} fontWeight="bold" fontFamily="monospace">{pct}%</text>;
+                      const x = cx + (or2 + 20) * Math.cos(-midAngle * RADIAN);
+                      const y = cy + (or2 + 20) * Math.sin(-midAngle * RADIAN);
+                      return <text x={x} y={y} fill={RISK_COLORS[riskLevel] || "#888"} textAnchor={x > cx ? "start" : "end"} dominantBaseline="central" fontSize={11} fontWeight="600">{pct}%</text>;
                     }}>
                     {riskDist.map((entry: any, i: number) => (
-                      <Cell key={i} fill={RISK_COLORS[entry.riskLevel as keyof typeof RISK_COLORS] || RISK_COLORS.Low} />
+                      <Cell key={i} fill={RISK_COLORS[entry.riskLevel] || "#888"} />
                     ))}
                   </Pie>
-                  <Tooltip
-                    contentStyle={{ backgroundColor: "var(--color-card, #fff)", border: "1px solid var(--color-border, #ddd)", borderRadius: "8px", color: "var(--color-foreground, #000)", padding: "8px 12px" }}
-                    itemStyle={{ color: "var(--color-foreground, #000)" }}
-                    formatter={(value: any, name: any) => {
-                      const total = riskDist.reduce((s: number, e: any) => s + e.count, 0);
-                      return [`${value} samples (${((value as number / total) * 100).toFixed(1)}%)`, name];
-                    }}
-                  />
+                  <Tooltip contentStyle={{ backgroundColor: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: "8px", color: "hsl(var(--foreground))" }} />
                   <Legend wrapperStyle={{ fontSize: 11 }} />
                 </PieChart>
               </ResponsiveContainer>
@@ -330,120 +273,100 @@ export default function Dashboard() {
         </Card>
       </div>
 
-      {/* Threat Funnel + Alerts */}
+      {/* Recent APK Scans Table + Campaign Intelligence */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Threat Funnel (replaces radar) */}
-        <Card className="cyber-card animate-slide-up">
-          <CardHeader><CardTitle className="text-sm font-mono uppercase flex items-center gap-2"><ShieldAlert className="h-4 w-4 text-primary" /> Threat Funnel</CardTitle></CardHeader>
-          <CardContent>
-            <div className="space-y-2">
-              {THREAT_RADAR.sort((a, b) => b.score - a.score).map((t, i) => {
-                const width = Math.max((t.score / 100) * 100, 20);
-                const colors = ["#ef4444", "#f97316", "#eab308", "#22c55e", "#3b82f6", "#8b5cf6"];
-                return (
-                  <div key={t.type} className="flex items-center gap-3 animate-slide-up" style={{ animationDelay: `${i * 0.08}s` }}>
-                    <div className="relative h-8 rounded-md flex items-center px-3 transition-all duration-700" style={{ width: `${width}%`, backgroundColor: colors[i] + "20", borderLeft: `3px solid ${colors[i]}` }}>
-                      <span className="text-[10px] font-mono font-bold truncate" style={{ color: colors[i] }}>{t.type}</span>
-                    </div>
-                    <span className="text-xs font-mono font-bold shrink-0 w-8 text-right">{t.score}</span>
-                  </div>
-                );
-              })}
+        {/* Recent Scans Table */}
+        <Card className="lg:col-span-2 cyber-card">
+          <CardHeader className="pb-2">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-sm font-semibold">Recent APK Scans</CardTitle>
+              <Link href="/investigations" className="text-xs text-primary hover:underline font-medium">View All →</Link>
             </div>
-          </CardContent>
-        </Card>
-
-        {/* Latest Alerts */}
-        <Card className="lg:col-span-2 cyber-card animate-slide-up">
-          <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle className="text-sm font-mono uppercase">Latest Alerts</CardTitle>
-            <Link href="/investigations" className="text-xs text-primary hover:underline font-mono uppercase">View All</Link>
           </CardHeader>
           <CardContent>
             {!recent ? (
-              <div className="space-y-3">{[...Array(5)].map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}</div>
+              <div className="space-y-2">{[...Array(5)].map((_, i) => <Skeleton key={i} className="h-10" />)}</div>
             ) : (
-              <div className="space-y-3">
-                {recent.slice(0, 6).map((inv: any) => (
-                  <Link key={inv.id} href={`/investigations/${inv.id}`} className="block">
-                    <div className="flex items-center justify-between p-3 rounded-md border border-border bg-card hover:bg-accent transition-colors">
-                      <div className="flex items-center gap-3">
-                        <RiskBadge level={inv.riskLevel} />
-                        <div>
-                          <div className="font-mono text-sm font-bold truncate max-w-[250px]">{inv.sampleName}</div>
-                          <div className="text-xs text-muted-foreground">{inv.primaryThreatType}</div>
-                        </div>
-                      </div>
-                      <div className="text-right">
-                        <div className="text-sm font-bold">{inv.riskScore}/100</div>
-                        <div className="text-xs text-muted-foreground">{formatDistanceToNow(new Date(inv.createdAt), { addSuffix: true })}</div>
-                      </div>
-                    </div>
-                  </Link>
-                ))}
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="border-b border-border">
+                      <th className="text-left py-2 px-2 text-muted-foreground font-medium">APK Name</th>
+                      <th className="text-center py-2 px-2 text-muted-foreground font-medium">Risk Score</th>
+                      <th className="text-center py-2 px-2 text-muted-foreground font-medium">Status</th>
+                      <th className="text-left py-2 px-2 text-muted-foreground font-medium">Threat Type</th>
+                      <th className="text-right py-2 px-2 text-muted-foreground font-medium">Time</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {recent.slice(0, 6).map((inv: any) => (
+                      <tr key={inv.id} className="border-b border-border/50 hover:bg-muted/30 transition-colors cursor-pointer" onClick={() => window.location.href = `#/investigations/${inv.id}`}>
+                        <td className="py-2.5 px-2">
+                          <Link href={`/investigations/${inv.id}`} className="font-medium text-foreground hover:text-primary truncate block max-w-[200px]">
+                            {inv.sampleName}
+                          </Link>
+                        </td>
+                        <td className="py-2.5 px-2 text-center">
+                          <span className="font-bold" style={{ color: inv.riskScore >= 75 ? "#dc2626" : inv.riskScore >= 50 ? "#ea580c" : inv.riskScore >= 30 ? "#ca8a04" : "#16a34a" }}>
+                            {inv.riskScore}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-2 text-center"><RiskBadge level={inv.riskLevel} /></td>
+                        <td className="py-2.5 px-2 text-muted-foreground">{inv.primaryThreatType}</td>
+                        <td className="py-2.5 px-2 text-right text-muted-foreground flex items-center justify-end gap-1">
+                          <Clock className="h-3 w-3" />
+                          {formatDistanceToNow(new Date(inv.createdAt), { addSuffix: true })}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             )}
           </CardContent>
         </Card>
 
-        {/* Karnataka Vulnerability Map — moved to own row for full width */}
-      </div>
-
-      <Card className="cyber-card animate-slide-up">
-        <CardHeader>
-          <CardTitle className="text-sm font-mono uppercase flex items-center gap-2">
-            <MapPin className="h-4 w-4" /> Karnataka Vulnerability Map
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <KarnatakaMap districts={DISTRICT_DATA} />
-        </CardContent>
-      </Card>
-
-      {/* IOCs and Behaviors — with bar charts */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Campaign Intelligence */}
         <Card className="cyber-card">
-          <CardHeader><CardTitle className="text-sm font-mono uppercase flex items-center gap-2"><AlertTriangle className="h-4 w-4 text-primary" /> Indicators of Compromise</CardTitle></CardHeader>
-          <CardContent>
-            <div className="h-[220px]">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={topIocs.slice(0, 6).map((ioc: any) => ({ name: ioc.value.length > 20 ? ioc.value.slice(0, 18) + ".." : ioc.value, hits: ioc.occurrences, type: ioc.type }))} layout="vertical" margin={{ left: 10, right: 20 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border, #334155)" horizontal={false} />
-                  <XAxis type="number" tick={{ fontSize: 10, fill: "var(--color-muted-foreground, #94a3b8)" }} />
-                  <YAxis type="category" dataKey="name" tick={{ fontSize: 9, fill: "var(--color-muted-foreground, #94a3b8)" }} width={120} />
-                  <Tooltip contentStyle={{ backgroundColor: "var(--color-card, #fff)", border: "1px solid var(--color-border, #ddd)", borderRadius: "8px", color: "var(--color-foreground, #000)" }} formatter={(v: any) => [`${v} hits`]} />
-                  <Bar dataKey="hits" fill="#f97316" radius={[0, 4, 4, 0]} animationDuration={1500} />
-                </BarChart>
-              </ResponsiveContainer>
+          <CardHeader className="pb-2">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                <ShieldAlert className="h-4 w-4 text-primary" /> Campaign Intelligence
+              </CardTitle>
+              <Link href="/campaigns" className="text-xs text-primary hover:underline font-medium">All →</Link>
             </div>
-            <div className="flex gap-2 mt-2 flex-wrap">
-              {topIocs.slice(0, 5).map((ioc: any, i: number) => (
-                <span key={i} className="text-[9px] font-mono px-2 py-0.5 rounded bg-muted border border-border/50">{ioc.type}: {ioc.occurrences}</span>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-3">
+              {CAMPAIGN_DATA.map((c) => (
+                <div key={c.id} className="p-3 rounded-lg border border-border hover:bg-muted/30 transition-colors">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[10px] font-mono text-muted-foreground">{c.id}</span>
+                    <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${
+                      c.status === "Active" ? "bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-400" : "bg-muted text-muted-foreground"
+                    }`}>{c.status}</span>
+                  </div>
+                  <p className="text-xs font-medium">{c.name}</p>
+                  <div className="flex items-center justify-between mt-1.5 text-[10px] text-muted-foreground">
+                    <span>{c.apks} APKs linked</span>
+                    <span className="truncate ml-2 max-w-[120px]">{c.domain}</span>
+                  </div>
+                </div>
               ))}
             </div>
           </CardContent>
         </Card>
       </div>
 
-      {/* Karnataka Police Footer */}
-      <footer className="mt-8 pt-6 border-t border-border/50">
-        <div className="flex flex-col md:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <img src="/rakshak-logo.svg" alt="RAKSHAK" className="w-8 h-8" />
-            <div>
-              <div className="font-mono text-xs font-bold text-primary neon-text">RAKSHAK</div>
-              <div className="text-[9px] text-muted-foreground">Karnataka CB/CID Intelligence Platform</div>
-            </div>
+      {/* Footer */}
+      <footer className="pt-6 border-t border-border">
+        <div className="flex flex-col md:flex-row items-center justify-between gap-3 text-[10px] text-muted-foreground">
+          <div className="flex items-center gap-2">
+            <ShieldAlert className="h-4 w-4 text-primary" />
+            <span className="font-semibold text-foreground">RAKSHAK</span>
+            <span>— APK Provenance & Fraud Intelligence System</span>
           </div>
-          <div className="text-center">
-            <p className="text-[10px] text-muted-foreground">© 2026 Karnataka Police. All rights reserved.</p>
-            <p className="text-[9px] text-muted-foreground/60">RAKSHAK: Reliable, Automated, Knowledge-based Security for Karnataka</p>
-          </div>
-          <div className="flex gap-3 text-[10px] font-mono text-muted-foreground">
-            <span>Contact: Link.Info</span>
-            <span>•</span>
-            <span>Comtace Karnataka</span>
-          </div>
+          <p>© 2026 Karnataka Police CB/CID. All rights reserved.</p>
         </div>
       </footer>
     </div>

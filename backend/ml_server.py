@@ -11,6 +11,12 @@ from pydantic import BaseModel
 from typing import List, Dict, Any, Optional
 
 from ml_engine import FraudMLEngine
+from login_security import (
+    evaluate_login,
+    get_login_history,
+    get_known_devices,
+    get_security_summary,
+)
 
 app = FastAPI(title="RAKSHAK ML Engine", version="1.0.0")
 app.add_middleware(
@@ -59,6 +65,21 @@ class PredictRequest(BaseModel):
     sampleName: Optional[str] = ""
     sha256: Optional[str] = ""
     packageName: Optional[str] = ""
+
+
+class LoginSecurityRequest(BaseModel):
+    officer_id: str
+    ip_address: str = "0.0.0.0"
+    city: str = "Unknown"
+    country: str = "India"
+    region: str = ""
+    user_agent: str = ""
+    screen_resolution: str = ""
+    platform: str = ""
+    language: str = ""
+    timezone: str = ""
+    hardware_concurrency: str = ""
+    login_success: bool = True
 
 # ── Endpoints ────────────────────────────────────────────────────────────────
 
@@ -135,6 +156,57 @@ def explainability_summary():
         "explanation_method": "Tree-based feature contribution analysis",
         "clustering_method": "DBSCAN (eps=0.8, min_samples=3)",
     }
+
+# ── Login Security Endpoints ─────────────────────────────────────────────────
+
+@app.post("/ml/login/evaluate")
+def evaluate_login_attempt(req: LoginSecurityRequest):
+    """
+    Evaluate a login attempt for suspicious activity.
+    Checks: location change, failed attempts, new device.
+    Returns warning when ≥2 flags are triggered.
+    """
+    result = evaluate_login(
+        officer_id=req.officer_id,
+        ip_address=req.ip_address,
+        city=req.city,
+        country=req.country,
+        region=req.region,
+        user_agent=req.user_agent,
+        screen_resolution=req.screen_resolution,
+        platform=req.platform,
+        language=req.language,
+        timezone=req.timezone,
+        hardware_concurrency=req.hardware_concurrency,
+        login_success=req.login_success,
+    )
+    return {
+        "is_suspicious": result.is_suspicious,
+        "flags_triggered": result.flags_triggered,
+        "flag_count": result.flag_count,
+        "warning_message": result.warning_message,
+        "risk_score": result.risk_score,
+        "action": result.action,
+        "details": result.details,
+    }
+
+
+@app.get("/ml/login/history/{officer_id}")
+def login_history(officer_id: str, limit: int = 50):
+    """Return recent login attempts for an officer."""
+    return get_login_history(officer_id, limit)
+
+
+@app.get("/ml/login/devices/{officer_id}")
+def known_devices(officer_id: str):
+    """Return known devices for an officer."""
+    return get_known_devices(officer_id)
+
+
+@app.get("/ml/login/summary/{officer_id}")
+def security_summary(officer_id: str):
+    """Return login security summary for an officer."""
+    return get_security_summary(officer_id)
 
 if __name__ == "__main__":
     import uvicorn

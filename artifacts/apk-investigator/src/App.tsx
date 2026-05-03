@@ -15,6 +15,8 @@ import InvestigationDetail from "@/pages/investigations/detail";
 import CampaignsList from "@/pages/campaigns/list";
 import CampaignDetail from "@/pages/campaigns/detail";
 import NetworkGraph from "@/pages/network-graph";
+import Reports from "@/pages/reports";
+import Settings from "@/pages/settings";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient();
@@ -33,6 +35,8 @@ function ProtectedRoutes() {
         <Route path="/campaigns" component={CampaignsList} />
         <Route path="/campaigns/:clusterId" component={CampaignDetail} />
         <Route path="/network" component={NetworkGraph} />
+        <Route path="/reports" component={Reports} />
+        <Route path="/settings" component={Settings} />
         <Route component={NotFound} />
       </Switch>
     </AppLayout>
